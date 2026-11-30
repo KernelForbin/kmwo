@@ -8,8 +8,8 @@ window.KMWO_PLAN = (function () {
   // Session days, weekday index with Monday = 0: Mon, Wed, Fri.
   var SESSION_DAYS = [0, 2, 4];
   // Sessions alternate Ride, Lift, Ride, Lift... across the session days
-  // (Wed Ride, Fri Lift, Mon Ride, Wed Lift, Fri Ride...). A missed day
-  // doesn't skip one: the next session done is the next in this sequence.
+  // (Wed Ride, Fri Lift, Mon Ride, Wed Lift, Fri Ride...). The calendar is
+  // fixed: a missed or skipped day doesn't shift the ones after it.
   var PATTERN = ["ride", "lift"];
   var TOTAL = WEEKS * SESSION_DAYS.length;
   var DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -86,43 +86,28 @@ window.KMWO_PLAN = (function () {
     return out;
   }
 
-  /* What to do next, given the days with a done session and the days marked
-     skipped. Kind: the next in the sequence (a skip doesn't move it). When:
-     today if today is a planned day not yet done or skipped, or if you're
-     behind (fewer done than planned-and-not-skipped so far); otherwise the
-     next planned day not skipped. Returns null once all sessions are done. */
+  /* What to do next: the calendar's next session from today on that isn't
+     already done or skipped, with the kind the calendar shows for that day.
+     Missed days stay missed; the plan carries on with the calendar.
+     number is that session's place in the plan (1-24). Returns null when no
+     sessions are left on the calendar. */
   function nextUp(doneDays, skippedDays) {
     var t = today();
-    var done = doneDays.filter(inPlan);
-    var skipped = (skippedDays || []).filter(inPlan);
-    if (done.length >= TOTAL) return null;
-    var kind = PATTERN[done.length % PATTERN.length];
-    var planned = scheduledDays().filter(function (d) { return skipped.indexOf(d) === -1; });
-    var when;
-    if (t < START) {
-      when = planned[0] || START;
-    } else {
-      var handled = done.indexOf(t) !== -1 || skipped.indexOf(t) !== -1;
-      var plannedBefore = planned.filter(function (d) { return d < t; }).length;
-      var doneBefore = done.filter(function (d) { return d < t; }).length;
-      if (!handled && (plannedKind(t) || plannedBefore > doneBefore)) {
-        when = t;
-      } else {
-        when = planned.find(function (d) { return d > t; }) || fmtDay(addDays(parseDay(t), 1));
+    var handled = doneDays.concat(skippedDays || []);
+    var days = scheduledDays();
+    for (var i = 0; i < days.length; i++) {
+      var d = days[i];
+      if (d >= t && handled.indexOf(d) === -1) {
+        return { kind: plannedKind(d), day: d, week: weekOf(d), number: i + 1 };
       }
     }
-    return { kind: kind, day: when, week: weekOf(when), number: done.length + 1 };
+    return null;
   }
 
-  /* The planned day a one-tap "Skip" applies to: the next-up day if it's a
-     planned day, else (you're behind) the latest missed planned day. */
+  // The day a one-tap "Skip" applies to: the next-up day.
   function skipTarget(doneDays, skippedDays) {
     var n = nextUp(doneDays, skippedDays);
-    if (!n) return null;
-    var open = function (d) { return doneDays.indexOf(d) === -1 && (skippedDays || []).indexOf(d) === -1; };
-    if (plannedKind(n.day) && open(n.day)) return n.day;
-    var t = today();
-    return scheduledDays().filter(function (d) { return d < t && open(d); }).pop() || null;
+    return n ? n.day : null;
   }
 
   function label(kind) { return kind === "lift" ? "Lift" : "Ride"; }

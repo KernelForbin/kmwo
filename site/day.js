@@ -300,8 +300,7 @@
     $("plansection").hidden = k === "none";
     $("skip-desc").hidden = !skip;
     if (skip) {
-      $("skip-desc").textContent = "No session this day. The next one is still a " +
-        P.label(skipKind()).toLowerCase() + ": a skip doesn't move the sequence.";
+      $("skip-desc").textContent = "No session this day. The calendar carries on as planned.";
     }
     $("note").placeholder = skip ? "Why? (optional)" : "How did it feel?";
     $("shortcard").hidden = skip;

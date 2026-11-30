@@ -54,8 +54,7 @@
   function doneDays() { return Object.keys(logged).filter(function (d) { return logged[d].done; }); }
   function skippedDays() { return Object.keys(logged).filter(function (d) { return logged[d].done === false; }); }
 
-  /* One tap under the hero: mark the next planned day (or, if you're behind,
-     the latest missed one) as skipped. Undo puts it back. */
+  /* One tap under the hero: mark the next-up day as skipped. Undo puts it back. */
   var undoDay = null;
   function renderSkip() {
     var btn = $("skip"), msg = $("skip-msg");
@@ -102,7 +101,7 @@
     $("next-meter").style.width = Math.min(100, doneCount / P.TOTAL * 100) + "%";
     if (!n) {
       box.className = "hero done";
-      $("next-kind").textContent = "All 24 done";
+      $("next-kind").textContent = doneCount >= P.TOTAL ? "All " + P.TOTAL + " done" : "Plan complete";
       $("next-when").textContent = "Finished";
       $("next-desc").textContent = "If three a week feels automatic, add a fourth session (a Lift). Don't make sessions longer.";
       $("next-count").textContent = doneCount + " of " + P.TOTAL + " sessions";

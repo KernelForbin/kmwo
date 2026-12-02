@@ -70,7 +70,7 @@
     btn.hidden = !target;
     if (target) {
       btn.textContent = (target < P.today() ? "Mark " + P.nice(target) + " skipped"
-        : "Skip " + (P.nice(target) === "Today" ? "today" : P.nice(target)));
+        : "Skip " + (P.nice(target) === "Today" || P.nice(target) === "Tomorrow" ? P.nice(target).toLowerCase() : P.nice(target)));
       btn.dataset.day = target;
     }
   }

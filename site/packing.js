@@ -24,15 +24,17 @@
 
   var queue = Promise.resolve(), pending = 0, edits = 0;
 
-  function load() {
+  // quiet: a background check, so nothing to say if it fails.
+  function load(quiet) {
     var at = edits;
     return K.db.from("packing_items").select(FIELDS).order("position").then(function (r) {
       if (r.error) throw r.error;
       if (pending || at !== edits) return; // something was tapped meanwhile
+      if (loaded && JSON.stringify(items) === JSON.stringify(r.data)) return;
       items = r.data;
       loaded = true;
       render();
-    }).then(null, function (e) { K.showError("Couldn't load the list: " + (e.message || e)); });
+    }).then(null, function (e) { if (quiet !== true) K.showError("Couldn't load the list: " + (e.message || e)); });
   }
 
   var failed = false;
@@ -50,7 +52,7 @@
   function setDone(list, done) {
     var ids = list.map(function (i) { return i.id; });
     if (!ids.length) return;
-    list.forEach(function (i) { i.done = done; });
+    items.forEach(function (i) { if (ids.indexOf(i.id) >= 0) i.done = done; });
     save(function () { return K.db.from("packing_items").update({ done: done }).in("id", ids); });
   }
   function insert(rows) {
@@ -392,8 +394,10 @@
     $("p-delete").addEventListener("click", onDelete);
     $("p-cancel").addEventListener("click", function () { $("p-edit").close(); });
 
-    // Back in the app: pick up changes made on another device.
+    // The list can be shared: pick up changes made by someone else or on
+    // another device, on coming back to the page and while it's open.
     document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+    setInterval(function () { if (!document.hidden && !pending) load(true); }, 15000);
     load();
   });
 })();

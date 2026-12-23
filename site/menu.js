@@ -30,6 +30,9 @@
       onClick: function () { K.signOut(); } }
   ];
 
+  // <div id="account" data-bare>: a page that isn't part of the tracker.
+  if ("bare" in host.dataset) ITEMS.shift(); // no Health sync
+
   function initials(name, email) {
     var src = (name || "").trim();
     if (src) {

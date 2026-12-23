@@ -1,0 +1,80 @@
+/* Packing list. Phone first: one column with an add button at the lower
+   right. From 860px the add form sits beside the list and stays in view. */
+main.pack { max-width: 620px; }
+.pack-main { min-width: 0; }
+.pack-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pack-head h2 { margin: 0; font-size: 1.15rem; color: var(--fg); text-transform: none; letter-spacing: -.01em; font-weight: 700; }
+.pack-head span { font-variant-numeric: tabular-nums; }
+.pack-meter { height: 6px; border-radius: 999px; background: var(--surface-2); margin-top: 10px; overflow: hidden; }
+.pack-meter i { display: block; height: 100%; width: 0; background: var(--ride); border-radius: inherit; transition: width .3s ease; }
+.pack .seg { margin: 16px 0 10px; }
+.pack .seg button { padding: 11px 4px; font-variant-numeric: tabular-nums; }
+
+/* Fields stay at 16px: iPhone zooms the page into anything smaller. */
+.pack label > span { display: block; font-size: .78rem; font-weight: 600; color: var(--muted); margin: 0 2px 5px; }
+.pack-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 18px; align-items: end; }
+.pack-tools label { min-width: 0; }
+.pack-tools select { text-overflow: ellipsis; }
+.pack-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 10px 12px; font-weight: 600; font-size: .9rem; text-align: left; }
+.pack-toggle[aria-checked="true"] .switch { background: var(--accent); }
+.pack-toggle[aria-checked="true"] .switch::after { transform: translateX(16px); }
+
+.pack-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+.pack-ghead { display: flex; align-items: center; padding-right: 6px; }
+.pack-ghead .fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 8px 8px 8px 14px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 700; }
+.pack-ghead .fold:active { transform: none; }
+.pack-ghead .fold svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .15s; }
+.pack-ghead .fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.pack-ghead .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pack-ghead .ct { color: var(--muted); font-weight: 600; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.pack-ghead .ct.full { color: var(--ride); }
+.pack-group .iconbtn { width: 44px; height: 44px; flex: none; border: 0; background: none; }
+.pack-group .iconbtn svg { width: 20px; height: 20px; }
+.pack-row .iconbtn svg { stroke-width: 3; }
+
+.pack-group ul { list-style: none; margin: 0; padding: 0; }
+.pack-row { display: flex; align-items: center; padding-right: 6px; border-top: 1px solid var(--line); }
+.pack-group ul.flat .pack-row:first-child { border-top: 0; }
+.pack-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 9px 4px 9px 14px; cursor: pointer; }
+.pack-row label > span { margin: 0; font-size: 1rem; font-weight: 500; color: var(--fg); overflow-wrap: anywhere; }
+.pack-row small { display: block; font-size: .78rem; color: var(--muted); font-weight: 500; }
+.pack-row input { width: 24px; height: 24px; accent-color: var(--ride); }
+.pack-row.done label > span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.pack-row.done small { text-decoration: none; }
+
+.pack-empty { text-align: center; padding: 28px 12px; }
+.pack-empty p { margin: 0 0 4px; }
+.pack-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 4px; }
+.pack-foot .link { min-height: 44px; }
+
+/* add form: a panel at the top of the phone screen, clear of the keyboard */
+.pack-add form, .pack-dialog form { display: grid; gap: 12px; }
+.pack-add textarea { resize: vertical; display: block; }
+.pack-add-head { display: flex; justify-content: space-between; align-items: center; min-height: 42px; margin-bottom: 8px; }
+.pack-close { background: var(--surface-2); }
+.pack-add { display: none; position: fixed; z-index: 21; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; margin: 0; }
+.pack-back { display: none; position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .55); }
+.adding .pack-add, .adding .pack-back { display: block; }
+.pack-fab { position: fixed; z-index: 10; right: calc(16px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); width: 60px; height: 60px; padding: 0 !important; border-radius: 50% !important; display: grid; place-items: center; }
+.pack-fab svg { width: 26px; height: 26px; stroke-width: 2.4; }
+
+.pack-dialog { width: min(420px, calc(100vw - 24px)); border: 1px solid var(--line-strong); border-radius: 20px; padding: 18px; background: var(--surface); color: var(--fg); }
+.pack-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.pack-dialog-foot { display: flex; gap: 8px; align-items: center; }
+.pack-dialog-foot .danger { margin-right: auto; }
+.pack-dialog-foot .primary { padding: 11px 20px; }
+
+.pack-toast { position: fixed; z-index: 30; left: 16px; bottom: calc(26px + env(safe-area-inset-bottom)); max-width: calc(100vw - 108px); display: flex; align-items: center; gap: 12px; padding: 6px 14px; min-height: 48px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: .9rem; }
+.pack-toast span { min-width: 0; overflow-wrap: anywhere; }
+.pack-toast button { min-height: 44px; min-width: 44px; flex: none; }
+
+.pack button:focus-visible, .pack input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pack-ghead .fold:focus-visible { outline-offset: -3px; }
+
+@media (min-width: 860px) {
+  main.pack { max-width: 980px; }
+  .pack-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+  .pack-add { display: block; position: sticky; top: 20px; left: auto; right: auto; z-index: 1; }
+  .pack-fab, .pack-close, .adding .pack-back { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pack-meter i, .pack-ghead .fold svg { transition: none; } }

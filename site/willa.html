@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0d10">
+<title>Willa</title>
+<link rel="icon" href="willa-192.png" type="image/png">
+<link rel="apple-touch-icon" href="willa-180.png">
+<link rel="manifest" href="willa.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Willa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="packing.css">
+</head>
+<body>
+<main id="app" class="pack" hidden>
+  <div class="top">
+    <h1>Willa</h1>
+    <div class="account" id="account" data-bare></div>
+  </div>
+
+  <!-- One section per tool. Packing list is the first; add others after it. -->
+  <section id="packing" aria-labelledby="packing-title">
+    <div class="pack-cols">
+      <div class="pack-main">
+        <div class="pack-head">
+          <h2 id="packing-title">Packing list</h2>
+          <span class="muted small" id="p-count"></span>
+        </div>
+        <div class="pack-meter" aria-hidden="true"><i id="p-meter"></i></div>
+
+        <p class="error" id="err" role="alert" hidden></p>
+
+        <div class="seg three" role="group" aria-label="Show items">
+          <button type="button" data-show="all">All</button>
+          <button type="button" data-show="todo">To pack</button>
+          <button type="button" data-show="done">Packed</button>
+        </div>
+
+        <input type="search" id="p-search" placeholder="Search items" aria-label="Search items" autocomplete="off">
+
+        <div class="pack-tools">
+          <label><span>Sort</span>
+            <select id="p-sort">
+              <option value="list">My order</option>
+              <option value="section">Sections A–Z</option>
+              <option value="item">Items A–Z in each section</option>
+              <option value="both">Sections and items A–Z</option>
+              <option value="flat">All items A–Z, one list</option>
+            </select></label>
+          <label><span>Unchecked items</span>
+            <select id="p-place">
+              <option value="mixed">Leave in place</option>
+              <option value="top">At the top</option>
+              <option value="bottom">At the bottom</option>
+            </select></label>
+          <label><span>Section</span>
+            <select id="p-section"></select></label>
+          <button type="button" class="pack-toggle" id="p-dupes" role="switch" aria-checked="false">
+            Hide duplicates<span class="switch" aria-hidden="true"></span></button>
+        </div>
+
+        <div id="p-list"></div>
+        <div class="pack-empty muted" id="p-empty" hidden><p></p><button type="button" class="link" id="p-showall">Show all items</button></div>
+
+        <div class="pack-foot">
+          <button type="button" class="link" id="p-copy">Copy list</button>
+          <button type="button" class="link" id="p-reset">Uncheck all for a new trip</button>
+        </div>
+      </div>
+
+      <div class="pack-back" id="p-back"></div>
+      <aside class="card pack-add" id="p-add" aria-labelledby="p-add-title">
+        <div class="pack-add-head">
+          <h3 id="p-add-title">Add items</h3>
+          <button type="button" class="iconbtn pack-close" id="p-close" aria-label="Close">
+            <svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <form id="p-form">
+          <label><span>Item</span>
+            <textarea id="p-new" rows="2" enterkeyhint="done" placeholder="Or paste several, one per line"></textarea></label>
+          <label><span>Section</span>
+            <select id="p-new-section"></select></label>
+          <label id="p-newsec-wrap" hidden><span>New section name</span>
+            <input type="text" id="p-newsec" maxlength="60" autocomplete="off"></label>
+          <button type="submit" class="primary">Add</button>
+        </form>
+      </aside>
+    </div>
+
+    <button type="button" class="primary pack-fab" id="p-open" aria-label="Add items">
+      <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </section>
+
+  <dialog id="p-edit" class="pack-dialog" aria-labelledby="p-edit-title">
+    <form id="p-edit-form">
+      <h3 id="p-edit-title">Edit item</h3>
+      <label><span>Item</span><input type="text" id="p-edit-name" maxlength="200" autocomplete="off" required></label>
+      <label><span>Section</span><select id="p-edit-section"></select></label>
+      <div class="pack-dialog-foot">
+        <button type="button" class="danger" id="p-delete">Delete</button>
+        <button type="button" id="p-cancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="pack-toast" id="p-toast" role="status" hidden><span></span><button type="button" class="link">Undo</button></div>
+</main>
+
+<main id="gate" class="center">
+  <img class="brand" src="willa-192.png" alt="">
+  <h1>Willa</h1>
+  <p class="muted" id="gate-msg" data-signin="Sign in to see your lists">Loading&hellip;</p>
+  <button type="button" class="primary" id="signin" hidden>Sign in with Google</button>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js"
+        integrity="sha384-iLddHTLokph6Omwoyid4XKxHaWa6w41BnoEj0q5oOrzmYPpHIKt1wyjReA7s//pP" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="menu.js"></script>
+<script src="packing.js"></script>
+</body>
+</html>

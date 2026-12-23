@@ -34,7 +34,7 @@
   };
 
   function showSignIn(text) {
-    msg.textContent = text || "Private workout tracker";
+    msg.textContent = text || msg.dataset.signin || "Private workout tracker";
     btn.hidden = false;
     gate.hidden = false;
   }

@@ -2,19 +2,25 @@
    file. Taps show at once and are saved one after another in the background;
    if a save fails, the list reloads so the screen matches what's stored.
 
-   What's on screen is built in this order: search and section filter, then
-   duplicates folded together, then All / To pack / Packed, then sorting. */
+   Each item is to pack, packed (done) or N/A this trip (na); a tap moves it
+   to the next one. Tag names come from packing_tags (0011).
+
+   What's on screen is built in this order: search, section and tag filters,
+   then duplicates folded together, then All / To pack / Packed / N/A, then
+   sorting. */
 (function () {
   "use strict";
 
   var K = window.KMWO;
   var $ = function (id) { return document.getElementById(id); };
   var NEW = "\u0000new";
-  var FIELDS = "id, section, name, done, position";
+  var NO_TAG = "\u0000none";
+  var FIELDS = "id, section, name, done, na, tags, position";
+  var NEXT = { todo: "done", done: "na", na: "todo" };
 
-  var items = [], loaded = false;
+  var items = [], tags = [], loaded = false;
   var query = "";
-  var prefs = { show: "all", sort: "list", place: "mixed", section: "", dupes: false, folded: [] };
+  var prefs = { show: "all", sort: "list", place: "mixed", section: "", dupes: false, tags: [], folded: [] };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem("packing.prefs") || "{}")); } catch (e) { /* defaults */ }
   function savePrefs() {
     try { localStorage.setItem("packing.prefs", JSON.stringify(prefs)); } catch (e) { /* not remembered */ }
@@ -27,8 +33,14 @@
   // quiet: a background check, so nothing to say if it fails.
   function load(quiet) {
     var at = edits;
-    return K.db.from("packing_items").select(FIELDS).order("position").then(function (r) {
+    return Promise.all([
+      K.db.from("packing_items").select(FIELDS).order("position"),
+      loaded ? null : K.db.from("packing_tags").select("name, position").order("position")
+    ]).then(function (both) {
+      var r = both[0];
       if (r.error) throw r.error;
+      if (both[1] && both[1].error) throw both[1].error;
+      if (both[1]) tags = both[1].data.map(function (t) { return t.name; });
       if (pending || at !== edits) return; // something was tapped meanwhile
       if (loaded && JSON.stringify(items) === JSON.stringify(r.data)) return;
       items = r.data;
@@ -49,11 +61,25 @@
     });
   }
 
-  function setDone(list, done) {
-    var ids = list.map(function (i) { return i.id; });
-    if (!ids.length) return;
-    items.forEach(function (i) { if (ids.indexOf(i.id) >= 0) i.done = done; });
-    save(function () { return K.db.from("packing_items").update({ done: done }).in("id", ids); });
+  function stateOf(i) { return i.na ? "na" : i.done ? "done" : "todo"; }
+  function snapshot(list) {
+    var s = {};
+    list.forEach(function (i) { s[i.id] = stateOf(i); });
+    return s;
+  }
+  function setStates(want) { // { id: state }
+    Object.keys(NEXT).forEach(function (s) {
+      var hit = items.filter(function (i) { return want[i.id] === s && stateOf(i) !== s; });
+      if (!hit.length) return;
+      var ids = hit.map(function (i) { return i.id; }), change = { done: s === "done", na: s === "na" };
+      hit.forEach(function (i) { Object.assign(i, change); });
+      save(function () { return K.db.from("packing_items").update(change).in("id", ids); });
+    });
+  }
+  function setAll(list, state) {
+    var want = {};
+    list.forEach(function (i) { want[i.id] = state; });
+    setStates(want);
   }
   function insert(rows) {
     items = items.concat(rows);
@@ -80,30 +106,52 @@
     return seen;
   }
 
-  // Entries are { item, copies, done }. With duplicates hidden, one entry
-  // stands for every copy, and ticking it ticks them all.
+  // After a tap the row stays where it is for a moment, even if it no longer
+  // belongs in this view, so it can be tapped again to reach N/A. "held" has
+  // the state each tapped item had before.
+  var held = new Map(), settleTimer;
+  function hold(list) {
+    list.forEach(function (i) { if (!held.has(i.id)) held.set(i.id, stateOf(i)); });
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(function () { release(); render(); }, 2500);
+  }
+  function release() { clearTimeout(settleTimer); held.clear(); }
+
+  function combine(states) {
+    if (states.every(function (s) { return s === "na"; })) return "na";
+    return states.indexOf("todo") < 0 ? "done" : "todo";
+  }
+  function withState(e) {
+    e.state = combine(e.copies.map(stateOf));
+    e.at = combine(e.copies.map(function (i) { return held.get(i.id) || stateOf(i); }));
+    return e;
+  }
+  function hasTag(e, t) {
+    return e.copies.some(function (i) { return t === NO_TAG ? !i.tags.length : i.tags.indexOf(t) >= 0; });
+  }
+
+  // Entries are { item, copies, state, at }: at is the state to file it
+  // under. With duplicates hidden, one entry stands for every copy, and
+  // ticking it ticks them all.
   function entries(list, order) {
     var sorted = list.slice().sort(function (a, b) {
       return order.indexOf(a.section) - order.indexOf(b.section) || a.position - b.position;
     });
-    if (!prefs.dupes) return sorted.map(function (i) { return { item: i, copies: [i], done: i.done }; });
+    if (!prefs.dupes) return sorted.map(function (i) { return withState({ item: i, copies: [i] }); });
     var map = new Map();
     sorted.forEach(function (i) {
       var k = key(i.name), e = map.get(k);
       if (e) e.copies.push(i); else map.set(k, { item: i, copies: [i] });
     });
-    return Array.from(map.values()).map(function (e) {
-      e.done = e.copies.every(function (i) { return i.done; });
-      return e;
-    });
+    return Array.from(map.values()).map(withState);
   }
 
   function arrange(list, alpha) {
     var out = list.slice();
     if (alpha) out.sort(function (a, b) { return byName(a.item.name, b.item.name); });
     if (prefs.place !== "mixed") {
-      var up = prefs.place === "top";
-      out.sort(function (a, b) { return a.done === b.done ? 0 : a.done === up ? 1 : -1; });
+      var rank = prefs.place === "top" ? { todo: 0, done: 1, na: 2 } : { done: 0, na: 1, todo: 2 };
+      out.sort(function (a, b) { return rank[a.at] - rank[b.at]; });
     }
     return out;
   }
@@ -135,41 +183,97 @@
     if (sel.selectedIndex < 0) sel.selectedIndex = 0;
   }
 
-  function row(e, flat) {
-    var li = el("li", "pack-row" + (e.done ? " done" : ""));
+  // A row of on/off tag buttons. pressed(tag) says which are on.
+  function chips(host, names, pressed, onTap) {
+    if (host.dataset.names !== JSON.stringify(names)) {
+      host.dataset.names = JSON.stringify(names);
+      host.textContent = "";
+      names.forEach(function (t) {
+        var b = el("button", "", t === NO_TAG ? "No tags" : t);
+        b.type = "button"; b.dataset.tag = t;
+        host.appendChild(b);
+      });
+    }
+    Array.from(host.children).forEach(function (b) {
+      b.setAttribute("aria-pressed", pressed(b.dataset.tag) ? "true" : "false");
+      b.onclick = function () { onTap(b.dataset.tag, b); };
+    });
+  }
+  // For the add and edit forms: the buttons themselves hold the choice.
+  function pickTags(host, chosen) {
+    chips(host, tags, function (t) { return chosen.indexOf(t) >= 0; }, function (t, b) {
+      b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    });
+  }
+  function pickedTags(host) {
+    return Array.from(host.children).filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })
+      .map(function (b) { return b.dataset.tag; });
+  }
+
+  var tagging = ""; // the tag being put on items by tapping them, if any
+
+  function row(e, flat, group) {
+    var li = el("li", "pack-row" + (tagging || e.state === "todo" ? "" : " " + e.state));
+    li.dataset.state = e.state;
     var lab = el("label"), box = el("input"), text = el("span", "", e.item.name);
-    box.type = "checkbox"; box.checked = e.done; box.id = "c-" + e.item.id;
-    box.addEventListener("change", function () { tick(e, box.checked); });
+    box.type = "checkbox"; box.id = "c-" + (group || "") + e.item.id;
+    if (tagging) {
+      box.checked = hasTag(e, tagging);
+      box.addEventListener("change", function () { tagEntry(e, box.checked); });
+    } else {
+      box.checked = e.state === "done";
+      box.indeterminate = e.state === "na";
+      box.addEventListener("change", function () { tick(e); });
+      if (e.state === "na") text.appendChild(el("b", "pill-na", "N/A"));
+    }
     var others = e.copies.slice(1).map(function (i) { return i.section; });
     var note = [];
     if (flat) note.push(e.item.section);
     if (others.length) note.push("Also in " + others.filter(function (s, i) { return others.indexOf(s) === i; }).join(", "));
-    if (note.length) text.appendChild(el("small", "", note.join(" · ")));
+    if (note.length) text.appendChild(el("small", "", note.join(" \u00b7 ")));
+    var mine = tags.filter(function (t) { return hasTag(e, t); });
+    if (mine.length) {
+      var line = el("small", "tags");
+      mine.forEach(function (t) { line.appendChild(el("i", "", t)); });
+      text.appendChild(line);
+    }
     lab.append(box, text);
     li.append(lab, iconBtn("M5 12h.01M12 12h.01M19 12h.01", "Edit " + e.item.name, function () { openEdit(e.item); }));
     return li;
   }
 
-  function group(name, all, shown, alpha) {
+  // tag: this group is a tag (or NO_TAG) instead of a section.
+  function group(name, all, shown, alpha, tag) {
     var g = el("div", "pack-group"), head = el("div", "pack-ghead"), fold = el("button", "fold");
+    var k = tag ? "tag:" + tag : name;
     // A search always opens the sections it matches.
-    var open = !!query || prefs.folded.indexOf(name) < 0;
-    var n = all.filter(function (e) { return e.done; }).length;
-    fold.type = "button"; fold.id = "f-" + name; fold.setAttribute("aria-expanded", open ? "true" : "false");
-    fold.append(icon("M6 9l6 6 6-6"), el("span", "nm", name), el("span", "ct" + (n === all.length ? " full" : ""), n + "/" + all.length));
+    var open = !!query || prefs.folded.indexOf(k) < 0;
+    var n = all.filter(function (e) { return e.state === "done"; }).length;
+    var need = all.filter(function (e) { return e.state !== "na"; }).length;
+    fold.type = "button"; fold.id = "f-" + k; fold.setAttribute("aria-expanded", open ? "true" : "false");
+    fold.append(icon("M6 9l6 6 6-6"), el("span", "nm", name),
+      el("span", "ct" + (need && n === need ? " full" : ""), need ? n + "/" + need : "N/A"));
     fold.addEventListener("click", function () {
-      var i = prefs.folded.indexOf(name);
-      if (i < 0) prefs.folded.push(name); else prefs.folded.splice(i, 1);
+      var i = prefs.folded.indexOf(k);
+      if (i < 0) prefs.folded.push(k); else prefs.folded.splice(i, 1);
       savePrefs(); render();
     });
-    head.append(fold, iconBtn("M12 5v14M5 12h14", "Add to " + name, function () { openAdd(name); }));
+    head.append(fold, iconBtn("M12 5v14M5 12h14", "Add to " + name, function () {
+      if (tag) openAdd("", tag === NO_TAG ? [] : [tag]); else openAdd(name);
+    }));
     g.appendChild(head);
     if (open) {
       var ul = el("ul");
-      arrange(shown, alpha).forEach(function (e) { ul.appendChild(row(e)); });
+      arrange(shown, alpha).forEach(function (e) { ul.appendChild(row(e, !!tag, tag ? k + "-" : "")); });
       g.appendChild(ul);
     }
     return g;
+  }
+
+  function tally(list) {
+    var n = { all: list.length, todo: 0, done: 0, na: 0 };
+    list.forEach(function (e) { n[e.state]++; });
+    return n;
   }
 
   function render() {
@@ -179,23 +283,33 @@
     if (prefs.section && order.indexOf(prefs.section) < 0) prefs.section = "";
 
     var whole = entries(items, order);
-    var packed = whole.filter(function (e) { return e.done; }).length;
-    $("p-count").textContent = packed + " of " + whole.length + " packed";
-    $("p-meter").style.width = (whole.length ? packed / whole.length * 100 : 0) + "%";
+    var sum = tally(whole), need = sum.all - sum.na;
+    $("p-count").textContent = sum.done + " of " + need + " packed" + (sum.na ? " \u00b7 " + sum.na + " N/A" : "");
+    $("p-meter").style.width = (need ? sum.done / need * 100 : 0) + "%";
+
+    prefs.tags = prefs.tags.filter(function (t) { return t === NO_TAG || tags.indexOf(t) >= 0; });
+    $("p-tags").hidden = !tags.length;
+    document.querySelectorAll(".pack-tagfield").forEach(function (f) { f.hidden = !tags.length; });
+    chips($("p-tagfilter"), tags.concat([NO_TAG]), function (t) { return prefs.tags.indexOf(t) >= 0; }, function (t) {
+      var i = prefs.tags.indexOf(t);
+      if (i < 0) prefs.tags.push(t); else prefs.tags.splice(i, 1);
+      changeView();
+    });
+    pickTags($("p-new-tags"), pickedTags($("p-new-tags")));
 
     var q = query.toLowerCase();
     var base = entries(items.filter(function (i) {
-      return (!prefs.section || i.section === prefs.section) && (!q || i.name.toLowerCase().indexOf(q) >= 0);
+      return (!prefs.section || i.section === prefs.section) && (!q || i.name.toLowerCase().indexOf(q) >= 0) &&
+        (!prefs.tags.length || prefs.tags.some(function (t) { return hasTag({ copies: [i] }, t); }));
     }), order);
-    var nDone = base.filter(function (e) { return e.done; }).length;
-    var counts = { all: base.length, todo: base.length - nDone, done: nDone };
+    var counts = tally(base);
     document.querySelectorAll("#packing [data-show]").forEach(function (b) {
       var on = b.dataset.show === prefs.show;
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      b.textContent = { all: "All", todo: "To pack", done: "Packed" }[b.dataset.show] + " " + counts[b.dataset.show];
+      b.textContent = { all: "All", todo: "To pack", done: "Packed", na: "N/A" }[b.dataset.show] + " " + counts[b.dataset.show];
     });
-    var shown = base.filter(function (e) { return prefs.show === "all" || e.done === (prefs.show === "done"); });
+    var shown = base.filter(function (e) { return prefs.show === "all" || e.at === prefs.show; });
 
     $("p-sort").value = prefs.sort;
     $("p-place").value = prefs.place;
@@ -213,6 +327,13 @@
         arrange(shown, true).forEach(function (e) { ul.appendChild(row(e, true)); });
         g.appendChild(ul); host.appendChild(g);
       }
+    } else if (prefs.sort === "tag") { // an item with two tags is under both
+      tags.concat([NO_TAG]).forEach(function (t) {
+        if (prefs.tags.length && prefs.tags.indexOf(t) < 0) return;
+        var inT = function (e) { return hasTag(e, t); };
+        var mine = shown.filter(inT);
+        if (mine.length) host.appendChild(group(t === NO_TAG ? "No tags" : t, base.filter(inT), mine, false, t));
+      });
     } else {
       var names = prefs.sort === "section" || prefs.sort === "both" ? order.slice().sort(byName) : order;
       names.forEach(function (s) {
@@ -223,9 +344,13 @@
     }
     $("p-empty").hidden = shown.length > 0;
     $("p-empty").firstElementChild.textContent = !items.length ? "Nothing here yet. Add your first item."
-      : !base.length ? "No items match." : prefs.show === "todo" ? "Everything here is packed." : "Nothing here is packed yet.";
+      : !base.length ? "No items match." : prefs.show === "todo" ? "Everything here is packed." : prefs.show === "na" ? "Nothing here is N/A."
+      : "Nothing here is packed yet.";
     $("p-showall").hidden = !items.length;
-    $("p-reset").disabled = !items.some(function (i) { return i.done; });
+    $("p-reset").disabled = !items.some(function (i) { return i.done || i.na; });
+    $("p-unclear").hidden = !lastClear();
+    document.body.classList.toggle("tagging", !!tagging);
+    $("p-tagbar").hidden = !tagging;
     $("p-copy").disabled = !shown.length;
     if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
   }
@@ -243,24 +368,46 @@
     toastTimer = setTimeout(function () { t.hidden = true; }, undo ? 7000 : 3000);
   }
 
-  function tick(e, done) {
-    var changed = e.copies.filter(function (i) { return i.done !== done; });
-    setDone(changed, done);
+  function tick(e) {
+    var to = NEXT[e.state], before = {};
+    hold(e.copies);
+    e.copies.forEach(function (i) { before[i.id] = held.get(i.id); });
+    setAll(e.copies, to);
     render();
-    // It just left this view, so offer the way back.
+    // It's about to leave this view, so offer the way back.
     if (prefs.show !== "all") {
-      toast((done ? "Packed: " : "Unpacked: ") + e.item.name, function () { setDone(changed, !done); });
+      toast({ todo: "To pack: ", done: "Packed: ", na: "N/A: " }[to] + e.item.name, function () { release(); setStates(before); });
     }
   }
 
-  function showAll() {
-    prefs.show = "all"; prefs.section = ""; query = ""; $("p-search").value = "";
-    savePrefs(); render();
+  function startTagging() {
+    var pick = prefs.tags.length === 1 && prefs.tags[0] !== NO_TAG ? prefs.tags[0] : $("p-tagpick").value;
+    options($("p-tagpick"), tags.map(function (t) { return [t, t]; }), pick);
+    tagging = $("p-tagpick").value;
+    prefs.tags = []; // or untagged items couldn't be reached
+    changeView();
   }
+  function tagEntry(e, on) {
+    e.copies.forEach(function (c) {
+      var i = items.find(function (x) { return x.id === c.id; });
+      if (!i || (i.tags.indexOf(tagging) >= 0) === on) return;
+      var next = on ? i.tags.concat([tagging]) : i.tags.filter(function (t) { return t !== tagging; });
+      i.tags = next;
+      save(function () { return K.db.from("packing_items").update({ tags: next }).eq("id", i.id); });
+    });
+    render();
+  }
+
+  function showAll() {
+    prefs.show = "all"; prefs.section = ""; prefs.tags = []; query = ""; $("p-search").value = "";
+    changeView();
+  }
+  function changeView() { release(); savePrefs(); render(); }
 
   function newSection() { $("p-newsec-wrap").hidden = $("p-new-section").value !== NEW; }
 
-  function openAdd(section) {
+  function openAdd(section, withTags) {
+    if (withTags) pickTags($("p-new-tags"), withTags);
     if (section) { $("p-new-section").value = section; newSection(); }
     document.body.classList.add("adding");
     $("p-new").focus();
@@ -285,12 +432,13 @@
     var rows = [], also = "";
     $("p-new").value.split("\n").forEach(function (line) {
       // Pasted notes may carry bullets and boxes: "* [x] Name".
-      var m = line.trim().match(/^(?:[*\u2022-]\s+)?(?:\[([ xX]?)\]\s*)?(.*)$/);
+      var m = line.trim().match(/^(?:[*\u2022-]\s+)?(?:\[([ xX-]?)\]\s*)?(.*)$/);
       var name = m[2].trim().slice(0, 200);
       if (!name) return;
       var twin = items.concat(rows).find(function (i) { return key(i.name) === key(name); });
       if (twin) also = twin.section;
-      rows.push({ id: crypto.randomUUID(), section: section, name: name, done: /x/i.test(m[1] || ""), position: ++pos });
+      rows.push({ id: crypto.randomUUID(), section: section, name: name, done: /x/i.test(m[1] || ""),
+        na: m[1] === "-", tags: pickedTags($("p-new-tags")), position: ++pos });
     });
     if (!rows.length) { $("p-new").focus(); return; }
     insert(rows);
@@ -316,13 +464,14 @@
     editing = item;
     $("p-edit-name").value = item.name;
     options($("p-edit-section"), sections().map(function (s) { return [s, s]; }), item.section);
+    pickTags($("p-edit-tags"), item.tags);
     $("p-edit").showModal();
   }
   function onEdit(ev) {
     ev.preventDefault();
     var name = $("p-edit-name").value.trim(), section = $("p-edit-section").value;
     if (!name) return;
-    var id = editing.id, change = { name: name, section: section };
+    var id = editing.id, change = { name: name, section: section, tags: pickedTags($("p-edit-tags")) };
     if (section !== editing.section) { // goes to the end of its new section
       change.position = items.reduce(function (m, i) { return Math.max(m, i.position); }, 0) + 1;
     }
@@ -339,14 +488,47 @@
     toast("Deleted " + gone.name, function () { insert([gone]); });
   }
 
-  function onReset() {
-    var was = items.filter(function (i) { return i.done; });
-    setDone(was, false);
+  /* Clear all always asks first. This is our own dialog because browsers can
+     offer to silence confirm(). What was cleared is kept on this device for
+     a day, so it can be undone after the message is gone. */
+  var CLEARED = "packing.cleared", clearedHere = null;
+  function lastClear() {
+    var c = clearedHere;
+    try { c = JSON.parse(localStorage.getItem(CLEARED) || "null") || c; } catch (e) { /* this visit only */ }
+    return c && Date.now() - c.at < 24 * 3600 * 1000 ? c : null;
+  }
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+  function askClear() {
+    var na = items.filter(function (i) { return i.na; }).length;
+    var done = items.filter(function (i) { return i.done && !i.na; }).length;
+    var parts = [];
+    if (done) parts.push(plural(done, "packed item"));
+    if (na) parts.push(plural(na, "N/A item"));
+    $("p-clear-text").textContent = "This unchecks " + parts.join(" and ") +
+      " in every section, for everyone using this list. You can undo it on this device for 24 hours.";
+    $("p-clear").showModal();
+  }
+  function clearAll() {
+    $("p-clear").close();
+    var was = items.filter(function (i) { return i.done || i.na; });
+    if (!was.length) return;
+    clearedHere = { at: Date.now(), states: snapshot(was) };
+    try { localStorage.setItem(CLEARED, JSON.stringify(clearedHere)); } catch (e) { /* this visit only */ }
+    release();
+    setAll(was, "todo");
     render();
-    toast("Unchecked " + was.length + (was.length === 1 ? " item" : " items"), function () {
-      var ids = was.map(function (i) { return i.id; });
-      setDone(items.filter(function (i) { return ids.indexOf(i.id) >= 0; }), true);
-    });
+    toast("Cleared " + plural(was.length, "item"), undoClear);
+  }
+  function undoClear() {
+    var c = lastClear();
+    if (!c) return;
+    clearedHere = null;
+    try { localStorage.removeItem(CLEARED); } catch (e) { /* nothing stored */ }
+    release();
+    setStates(c.states);
+    render();
+    toast("Checks are back");
   }
 
   // Copies what's on screen, in the same "[x] item" form it can be pasted back in.
@@ -356,7 +538,7 @@
       var nm = g.querySelector(".nm");
       if (nm) out.push((out.length ? "\n" : "") + nm.textContent);
       g.querySelectorAll(".pack-row").forEach(function (r) {
-        out.push("* [" + (r.querySelector("input").checked ? "x" : " ") + "] " + r.querySelector("label > span").firstChild.data);
+        out.push("* [" + { todo: " ", done: "x", na: "-" }[r.dataset.state] + "] " + r.querySelector("label > span").firstChild.data);
       });
     });
     navigator.clipboard.writeText(out.join("\n")).then(
@@ -368,16 +550,22 @@
 
   K.ready.then(function () {
     function pref(id, name) {
-      $(id).addEventListener("change", function () { prefs[name] = $(id).value; savePrefs(); render(); });
+      $(id).addEventListener("change", function () { prefs[name] = $(id).value; changeView(); });
     }
     pref("p-sort", "sort"); pref("p-place", "place"); pref("p-section", "section");
-    $("p-dupes").addEventListener("click", function () { prefs.dupes = !prefs.dupes; savePrefs(); render(); });
+    $("p-dupes").addEventListener("click", function () { prefs.dupes = !prefs.dupes; changeView(); });
     document.querySelectorAll("#packing [data-show]").forEach(function (b) {
-      b.addEventListener("click", function () { prefs.show = b.dataset.show; savePrefs(); render(); });
+      b.addEventListener("click", function () { prefs.show = b.dataset.show; changeView(); });
     });
-    $("p-search").addEventListener("input", function () { query = $("p-search").value.trim(); render(); });
+    $("p-search").addEventListener("input", function () { query = $("p-search").value.trim(); release(); render(); });
     $("p-showall").addEventListener("click", showAll);
-    $("p-reset").addEventListener("click", onReset);
+    $("p-reset").addEventListener("click", askClear);
+    $("p-clear-no").addEventListener("click", function () { $("p-clear").close(); });
+    $("p-clear-yes").addEventListener("click", clearAll);
+    $("p-unclear").addEventListener("click", undoClear);
+    $("p-tagstart").addEventListener("click", startTagging);
+    $("p-tagpick").addEventListener("change", function () { tagging = $("p-tagpick").value; render(); });
+    $("p-tagdone").addEventListener("click", function () { tagging = ""; render(); });
     $("p-copy").addEventListener("click", onCopy);
 
     $("p-open").addEventListener("click", function () { openAdd(prefs.section); });

@@ -78,3 +78,35 @@ main.pack { max-width: 620px; }
   .pack-fab, .pack-close, .adding .pack-back { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pack-meter i, .pack-ghead .fold svg { transition: none; } }
+
+/* N/A, tags, clear all */
+.pack-row.na label > span { color: var(--muted); }
+.pack-row.na input { accent-color: var(--muted); }
+.pill-na { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line-strong); }
+.pack-row .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pack-row .tags i { font-style: normal; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pack-taghead { display: flex; justify-content: space-between; align-items: center; margin: -8px 2px 2px; }
+.pack-taghead span, .pack-tagfield > span { font-size: .78rem; font-weight: 600; color: var(--muted); }
+.pack-taghead .link { min-height: 44px; }
+.pack-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pack-chips button { min-height: 44px; padding: 8px 14px; border-radius: 999px; font-size: .88rem; font-weight: 600; white-space: nowrap; flex: none; }
+.pack-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pack-chips.scroll { margin-bottom: 16px; }
+@media (max-width: 859px) {
+  .pack-chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 16px; padding: 3px 16px; scrollbar-width: none; }
+  .pack-chips.scroll::-webkit-scrollbar { display: none; }
+}
+.pack-tagfield > span { display: block; margin: 0 2px 5px; }
+.pack-hint { margin: 4px; }
+#p-clear p { margin: 0 0 16px; }
+#p-clear .pack-dialog-foot { justify-content: flex-end; }
+button.pack-clear { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
+:root:not([data-theme="light"]) button.pack-clear { color: #2a0606; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) button.pack-clear { color: #fff; } }
+.pack-tagbar { position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(560px, calc(100vw - 24px)); display: flex; align-items: flex-end; gap: 10px; padding: 12px; border-radius: 18px; background: var(--surface); border: 1px solid var(--accent); box-shadow: var(--shadow); }
+.pack-tagbar label { flex: 1; min-width: 0; }
+.pack-tagbar .primary { padding: 12px 20px; }
+.tagging .pack-fab, .tagging .pack-row .iconbtn, .tagging .pack-ghead .iconbtn { display: none; }
+.tagging .pack-row input { accent-color: var(--accent); }
+.tagging main.pack { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
+.tagging .pack-toast { bottom: calc(120px + env(safe-area-inset-bottom)); }

@@ -39,10 +39,11 @@
 
         <p class="error" id="err" role="alert" hidden></p>
 
-        <div class="seg three" role="group" aria-label="Show items">
+        <div class="seg four" role="group" aria-label="Show items">
           <button type="button" data-show="all">All</button>
           <button type="button" data-show="todo">To pack</button>
           <button type="button" data-show="done">Packed</button>
+          <button type="button" data-show="na">N/A</button>
         </div>
 
         <input type="search" id="p-search" placeholder="Search items" aria-label="Search items" autocomplete="off">
@@ -55,6 +56,7 @@
               <option value="item">Items A–Z in each section</option>
               <option value="both">Sections and items A–Z</option>
               <option value="flat">All items A–Z, one list</option>
+              <option value="tag">By tag</option>
             </select></label>
           <label><span>Unchecked items</span>
             <select id="p-place">
@@ -68,13 +70,21 @@
             Hide duplicates<span class="switch" aria-hidden="true"></span></button>
         </div>
 
+        <div id="p-tags" hidden>
+          <div class="pack-taghead"><span id="p-tags-label">Tags</span>
+            <button type="button" class="link" id="p-tagstart">Tag items</button></div>
+          <div class="pack-chips scroll" id="p-tagfilter" role="group" aria-labelledby="p-tags-label"></div>
+        </div>
+
         <div id="p-list"></div>
         <div class="pack-empty muted" id="p-empty" hidden><p></p><button type="button" class="link" id="p-showall">Show all items</button></div>
 
         <div class="pack-foot">
           <button type="button" class="link" id="p-copy">Copy list</button>
-          <button type="button" class="link" id="p-reset">Uncheck all for a new trip</button>
+          <button type="button" class="link" id="p-unclear" hidden>Undo clear</button>
+          <button type="button" class="link" id="p-reset">Clear all checks</button>
         </div>
+        <p class="muted small pack-hint">Tap an item once for packed, again for N/A this trip, again to uncheck.</p>
       </div>
 
       <div class="pack-back" id="p-back"></div>
@@ -91,6 +101,7 @@
             <select id="p-new-section"></select></label>
           <label id="p-newsec-wrap" hidden><span>New section name</span>
             <input type="text" id="p-newsec" maxlength="60" autocomplete="off"></label>
+          <div class="pack-tagfield" hidden><span>Tags (optional)</span><div class="pack-chips" id="p-new-tags" role="group" aria-label="Tags"></div></div>
           <button type="submit" class="primary">Add</button>
         </form>
       </aside>
@@ -105,6 +116,7 @@
       <h3 id="p-edit-title">Edit item</h3>
       <label><span>Item</span><input type="text" id="p-edit-name" maxlength="200" autocomplete="off" required></label>
       <label><span>Section</span><select id="p-edit-section"></select></label>
+      <div class="pack-tagfield" hidden><span>Tags</span><div class="pack-chips" id="p-edit-tags" role="group" aria-label="Tags"></div></div>
       <div class="pack-dialog-foot">
         <button type="button" class="danger" id="p-delete">Delete</button>
         <button type="button" id="p-cancel">Cancel</button>
@@ -112,6 +124,20 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="p-clear" class="pack-dialog" aria-labelledby="p-clear-title" aria-describedby="p-clear-text">
+    <h3 id="p-clear-title">Clear all checks?</h3>
+    <p id="p-clear-text"></p>
+    <div class="pack-dialog-foot">
+      <button type="button" id="p-clear-no" autofocus>Cancel</button>
+      <button type="button" class="pack-clear" id="p-clear-yes">Clear all</button>
+    </div>
+  </dialog>
+
+  <div class="pack-tagbar" id="p-tagbar" hidden>
+    <label><span>Tap items to add or remove</span><select id="p-tagpick"></select></label>
+    <button type="button" class="primary" id="p-tagdone">Done</button>
+  </div>
 
   <div class="pack-toast" id="p-toast" role="status" hidden><span></span><button type="button" class="link">Undo</button></div>
 </main>

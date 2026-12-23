@@ -64,8 +64,9 @@
               <option value="top">At the top</option>
               <option value="bottom">At the bottom</option>
             </select></label>
-          <label><span>Section</span>
+          <div class="pack-secwrap"><label><span>Section</span>
             <select id="p-section"></select></label>
+            <button type="button" class="link" id="p-secs" aria-label="Edit sections">Edit</button></div>
           <button type="button" class="pack-toggle" id="p-dupes" role="switch" aria-checked="false">
             Hide duplicates<span class="switch" aria-hidden="true"></span></button>
         </div>
@@ -118,7 +119,8 @@
       <h3 id="p-edit-title">Edit item</h3>
       <label><span>Item</span><input type="text" id="p-edit-name" maxlength="200" autocomplete="off" required></label>
       <label><span>Section</span><select id="p-edit-section"></select></label>
-      <div class="pack-tagfield" hidden><span>Tags</span><div class="pack-chips" id="p-edit-tags" role="group" aria-label="Tags"></div></div>
+      <div class="pack-tagfield" hidden><span>Tags</span><div class="pack-chips" id="p-edit-tags" role="group" aria-label="Tags"></div>
+        <p class="muted small" id="p-edit-from" hidden></p></div>
       <div class="pack-dialog-foot">
         <button type="button" class="danger" id="p-delete">Delete</button>
         <button type="button" id="p-cancel">Cancel</button>
@@ -131,6 +133,7 @@
     <form id="p-secedit-form">
       <h3 id="p-secedit-title">Edit section</h3>
       <label><span>Section name</span><input type="text" id="p-secedit-name" maxlength="60" autocomplete="off" enterkeyhint="done" required></label>
+      <div class="pack-tagfield"><span>Tags for everything in it</span><div class="pack-chips" id="p-sec-tags" role="group" aria-label="Tags"></div></div>
       <div class="pack-dialog-foot">
         <button type="button" class="danger" id="p-secedit-delete">Delete</button>
         <button type="button" id="p-secedit-cancel">Cancel</button>
@@ -139,10 +142,17 @@
     </form>
   </dialog>
 
+  <dialog id="p-secedits" class="pack-dialog" aria-labelledby="p-secedits-title">
+    <h3 id="p-secedits-title">Edit sections</h3>
+    <p class="muted small">Tap a section to rename, tag or delete it. Use the arrows to reorder.</p>
+    <div class="pack-order" id="p-seclist"></div>
+    <div class="pack-dialog-foot"><button type="button" class="primary" id="p-secedits-done">Done</button></div>
+  </dialog>
+
   <dialog id="p-tagedits" class="pack-dialog" aria-labelledby="p-tagedits-title">
     <h3 id="p-tagedits-title">Edit tags</h3>
-    <p class="muted small">Tap a tag to rename or delete it.</p>
-    <div id="p-taglist"></div>
+    <p class="muted small">Tap a tag to rename or delete it. Use the arrows to reorder.</p>
+    <div class="pack-order" id="p-taglist"></div>
     <div class="pack-dialog-foot"><button type="button" class="primary" id="p-tagedits-done">Done</button></div>
   </dialog>
 
@@ -168,7 +178,7 @@
   </dialog>
 
   <div class="pack-tagbar" id="p-tagbar" hidden>
-    <label><span>Tap items to add or remove</span><select id="p-tagpick"></select></label>
+    <label><span>Tap items or whole sections</span><select id="p-tagpick"></select></label>
     <button type="button" class="primary" id="p-tagdone">Done</button>
   </div>
 

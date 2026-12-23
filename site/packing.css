@@ -26,7 +26,8 @@ main.pack { max-width: 620px; }
 .pack-ghead .fold:active { transform: none; }
 .pack-ghead .fold svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .15s; }
 .pack-ghead .fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.pack-ghead .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pack-ghead .ttl { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pack-ghead .nm { display: block; }
 .pack-ghead .ct { color: var(--muted); font-weight: 600; font-size: .82rem; font-variant-numeric: tabular-nums; }
 .pack-ghead .ct.full { color: var(--ride); }
 .pack-group .iconbtn { width: 44px; height: 44px; flex: none; border: 0; background: none; }
@@ -84,8 +85,8 @@ main.pack { max-width: 620px; }
 .pack-row.na label > span { color: var(--muted); }
 .pack-row.na input { accent-color: var(--muted); }
 .pill-na { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line-strong); }
-.pack-row .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.pack-row .tags i { font-style: normal; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pack .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pack .tags i { font-style: normal; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .pack-taghead { display: flex; justify-content: space-between; align-items: center; margin: -8px 2px 2px; }
 .pack-taghead span, .pack-tagfield > span { font-size: .78rem; font-weight: 600; color: var(--muted); }
 .pack-taghead .link { min-height: 44px; }
@@ -101,13 +102,15 @@ main.pack { max-width: 620px; }
 .pack-hint { margin: 4px; }
 #p-clear p { margin: 0 0 16px; }
 .pack-taglinks { display: flex; gap: 18px; }
-#p-tagedits p { margin: 4px 0 12px; }
-#p-taglist { max-height: 50vh; overflow-y: auto; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 14px; }
-#p-taglist button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 600; }
-#p-taglist button + button { border-top: 1px solid var(--line); }
-#p-taglist span { overflow-wrap: anywhere; }
-#p-taglist .muted { font-weight: 500; font-size: .82rem; white-space: nowrap; }
-#p-tagedits .pack-dialog-foot, #p-clear .pack-dialog-foot, #p-newtag .pack-dialog-foot { justify-content: flex-end; }
+#p-tagedits p, #p-secedits p { margin: 4px 0 12px; }
+.pack-order { max-height: 50vh; overflow-y: auto; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.pack-order > div { display: flex; align-items: center; }
+.pack-order > div + div { border-top: 1px solid var(--line); }
+.pack-order .name { flex: 1; min-width: 0; min-height: 48px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.pack-order .name small { display: block; font-weight: 500; font-size: .78rem; color: var(--muted); }
+.pack-order .iconbtn { width: 44px; height: 44px; flex: none; border: 0; background: none; }
+.pack-order .iconbtn:disabled { opacity: .25; }
+#p-secedits .pack-dialog-foot, #p-tagedits .pack-dialog-foot, #p-clear .pack-dialog-foot, #p-newtag .pack-dialog-foot { justify-content: flex-end; }
 button.pack-clear { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
 :root:not([data-theme="light"]) button.pack-clear { color: #2a0606; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) button.pack-clear { color: #fff; } }
@@ -118,3 +121,11 @@ button.pack-clear { background: var(--danger); border-color: var(--danger); colo
 .tagging .pack-row input { accent-color: var(--accent); }
 .tagging main.pack { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
 .tagging .pack-toast { bottom: calc(120px + env(safe-area-inset-bottom)); }
+
+/* tags on sections, reordering */
+.pack-tagfield p { margin: 8px 2px 0; }
+.pack-secwrap { position: relative; min-width: 0; }
+.pack-secwrap .link { position: absolute; right: 0; top: -14px; min-height: 38px; padding: 6px 4px 6px 16px; font-size: .82rem; }
+.pack-ghead .secbox { display: grid; place-items: center; width: 50px; min-height: 50px; margin-right: -14px; flex: none; }
+.pack-ghead .secbox input { width: 24px; height: 24px; accent-color: var(--accent); }
+.pack-row input:disabled { opacity: .45; }

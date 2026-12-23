@@ -3,7 +3,10 @@
    if a save fails, the list reloads so the screen matches what's stored.
 
    Each item is to pack, packed (done) or N/A this trip (na); a tap moves it
-   to the next one. Tag names come from packing_tags (0011).
+   to the next one.
+
+   Tags go on items or on whole sections; a section's tags count for every
+   item in it, including ones added later. (0011 to 0013)
 
    What's on screen is built in this order: search, section and tag filters,
    then duplicates folded together, then All / To pack / Packed / N/A, then
@@ -18,7 +21,7 @@
   var FIELDS = "id, section, name, done, na, tags, position";
   var NEXT = { todo: "done", done: "na", na: "todo" };
 
-  var items = [], tags = [], tagPos = 0, loaded = false;
+  var items = [], tags = [], secs = [], loaded = false; // secs: packing_sections rows
   var query = "";
   var prefs = { show: "all", sort: "list", place: "mixed", section: "", dupes: false, tags: [], folded: [] };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem("packing.prefs") || "{}")); } catch (e) { /* defaults */ }
@@ -35,17 +38,19 @@
     var at = edits;
     return Promise.all([
       K.db.from("packing_items").select(FIELDS).order("position"),
-      K.db.from("packing_tags").select("name, position").order("position").order("name")
+      K.db.from("packing_tags").select("name, position").order("position").order("name"),
+      K.db.from("packing_sections").select("name, position, tags").order("name")
     ]).then(function (both) {
       var r = both[0], names;
       if (r.error) throw r.error;
       if (both[1].error) throw both[1].error;
+      if (both[2].error) throw both[2].error;
       if (pending || at !== edits) return; // something was tapped meanwhile
       names = both[1].data.map(function (t) { return t.name; });
-      if (loaded && JSON.stringify([items, tags]) === JSON.stringify([r.data, names])) return;
+      if (loaded && JSON.stringify([items, tags, secs]) === JSON.stringify([r.data, names, both[2].data])) return;
       items = r.data;
       tags = names;
-      tagPos = both[1].data.reduce(function (m, t) { return Math.max(m, t.position); }, 0);
+      secs = both[2].data;
       loaded = true;
       render();
     }).then(null, function (e) { if (quiet !== true) K.showError("Couldn't load the list: " + (e.message || e)); });
@@ -101,11 +106,34 @@
 
   function byName(a, b) { return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }); }
 
-  function sections() { // in list order
+  function sections() { // in list order: as arranged, then by first item
     var seen = [];
     items.slice().sort(function (a, b) { return a.position - b.position; })
       .forEach(function (i) { if (seen.indexOf(i.section) < 0) seen.push(i.section); });
-    return seen;
+    function at(s) { var p = sec(s).position; return p == null ? Infinity : p; }
+    return seen.map(function (s, n) { return { s: s, at: at(s), n: n }; })
+      .sort(function (a, b) { return a.at === b.at ? a.n - b.n : a.at - b.at; })
+      .map(function (x) { return x.s; });
+  }
+
+  function sec(name) {
+    return secs.find(function (s) { return s.name === name; }) || { name: name, position: null, tags: [] };
+  }
+  // Changes a section's row, here and in the database.
+  function setSec(name, change) {
+    secs = secs.filter(function (s) { return s.name !== name; }).concat([Object.assign({}, sec(name), change)])
+      .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    save(function () {
+      return K.db.from("packing_sections").upsert(Object.assign({ name: name }, change), { onConflict: "user_id,name" });
+    });
+  }
+
+  /* ---- tags ---- */
+
+  function hasMark(i, t) { return i.tags.indexOf(t) >= 0 || sec(i.section).tags.indexOf(t) >= 0; }
+  function untagged(i) { return !tags.some(function (t) { return hasMark(i, t); }); }
+  function withTag(list, t, on) {
+    return list.filter(function (x) { return x !== t; }).concat(on ? [t] : []);
   }
 
   // After a tap the row stays where it is for a moment, even if it no longer
@@ -129,7 +157,7 @@
     return e;
   }
   function hasTag(e, t) {
-    return e.copies.some(function (i) { return t === NO_TAG ? !i.tags.length : i.tags.indexOf(t) >= 0; });
+    return e.copies.some(function (i) { return t === NO_TAG ? untagged(i) : hasMark(i, t); });
   }
 
   // Entries are { item, copies, state, at }: at is the state to file it
@@ -215,8 +243,14 @@
     return Array.from(host.children).filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })
       .map(function (b) { return b.dataset.tag; });
   }
+  // The small tag labels, or null if there are none.
+  function labels(test) {
+    var line = el("small", "tags");
+    tags.filter(test).forEach(function (t) { line.appendChild(el("i", "", t)); });
+    return line.childElementCount ? line : null;
+  }
 
-  var tagging = ""; // the tag being put on items by tapping them, if any
+  var tagging = ""; // the tag being put on items and sections by tapping, if any
 
   function row(e, flat, group) {
     var li = el("li", "pack-row" + (tagging || e.state === "todo" ? "" : " " + e.state));
@@ -225,6 +259,8 @@
     box.type = "checkbox"; box.id = "c-" + (group || "") + e.item.id;
     if (tagging) {
       box.checked = hasTag(e, tagging);
+      // On through its section, so it can only be changed there.
+      box.disabled = e.copies.some(function (i) { return sec(i.section).tags.indexOf(tagging) >= 0; });
       box.addEventListener("change", function () { tagEntry(e, box.checked); });
     } else {
       box.checked = e.state === "done";
@@ -237,12 +273,13 @@
     if (flat) note.push(e.item.section);
     if (others.length) note.push("Also in " + others.filter(function (s, i) { return others.indexOf(s) === i; }).join(", "));
     if (note.length) text.appendChild(el("small", "", note.join(" \u00b7 ")));
-    var mine = tags.filter(function (t) { return hasTag(e, t); });
-    if (mine.length) {
-      var line = el("small", "tags");
-      mine.forEach(function (t) { line.appendChild(el("i", "", t)); });
-      text.appendChild(line);
-    }
+    // Under its section heading, only what the section doesn't already show.
+    var line = labels(function (t) {
+      return e.copies.some(function (i) {
+        return flat || e.copies.length > 1 ? hasMark(i, t) : i.tags.indexOf(t) >= 0;
+      });
+    });
+    if (line) text.appendChild(line);
     lab.append(box, text);
     li.append(lab, iconBtn("M5 12h.01M12 12h.01M19 12h.01", "Edit " + e.item.name, function () { openEdit(e.item); }));
     return li;
@@ -257,13 +294,27 @@
     var n = all.filter(function (e) { return e.state === "done"; }).length;
     var need = all.filter(function (e) { return e.state !== "na"; }).length;
     fold.type = "button"; fold.id = "f-" + k; fold.setAttribute("aria-expanded", open ? "true" : "false");
-    fold.append(icon("M6 9l6 6 6-6"), el("span", "nm", name),
+    var title = el("span", "ttl"), line = tag ? null : labels(function (t) { return sec(name).tags.indexOf(t) >= 0; });
+    title.appendChild(el("span", "nm", name));
+    if (line) title.appendChild(line);
+    fold.append(icon("M6 9l6 6 6-6"), title,
       el("span", "ct" + (need && n === need ? " full" : ""), need ? n + "/" + need : "N/A"));
     fold.addEventListener("click", function () {
       var i = prefs.folded.indexOf(k);
       if (i < 0) prefs.folded.push(k); else prefs.folded.splice(i, 1);
       savePrefs(); render();
     });
+    if (tagging && !tag) {
+      var wrap = el("label", "secbox"), box = el("input");
+      box.type = "checkbox"; box.id = "s-" + name;
+      box.checked = sec(name).tags.indexOf(tagging) >= 0;
+      box.setAttribute("aria-label", "Whole section: " + name);
+      box.addEventListener("change", function () {
+        setSec(name, { tags: withTag(sec(name).tags, tagging, box.checked) });
+        render();
+      });
+      wrap.appendChild(box); head.appendChild(wrap);
+    }
     head.append(fold);
     if (tag !== NO_TAG) {
       var more = iconBtn("M5 12h.01M12 12h.01M19 12h.01", "Edit " + (tag ? "tag " : "section ") + name, function () {
@@ -305,6 +356,7 @@
     $("p-tags").hidden = false;
     $("p-tagfilter").hidden = $("p-tagstart").hidden = $("p-tagedit").hidden = !tags.length;
     if ($("p-tagedits").open) drawTagList();
+    if ($("p-secedits").open) drawSecList();
     document.querySelectorAll(".pack-tagfield").forEach(function (f) { f.hidden = false; });
     if (tagging && tags.indexOf(tagging) < 0) tagging = "";
     if (tagging) tagOptions(tagging);
@@ -338,14 +390,16 @@
     newSection();
 
     var host = $("p-list");
+    // Tagging needs the section headings, to tag a whole section.
+    var sort = tagging && (prefs.sort === "flat" || prefs.sort === "tag") ? "list" : prefs.sort;
     host.textContent = "";
-    if (prefs.sort === "flat") {
+    if (sort === "flat") {
       if (shown.length) {
         var g = el("div", "pack-group"), ul = el("ul", "flat");
         arrange(shown, true).forEach(function (e) { ul.appendChild(row(e, true)); });
         g.appendChild(ul); host.appendChild(g);
       }
-    } else if (prefs.sort === "tag") { // an item with two tags is under both
+    } else if (sort === "tag") { // an item with two tags is under both
       tags.concat([NO_TAG]).forEach(function (t) {
         if (prefs.tags.length && prefs.tags.indexOf(t) < 0) return;
         var inT = function (e) { return hasTag(e, t); };
@@ -353,11 +407,11 @@
         if (mine.length) host.appendChild(group(t === NO_TAG ? "No tags" : t, base.filter(inT), mine, false, t));
       });
     } else {
-      var names = prefs.sort === "section" || prefs.sort === "both" ? order.slice().sort(byName) : order;
+      var names = sort === "section" || sort === "both" ? order.slice().sort(byName) : order;
       names.forEach(function (s) {
         var inS = function (e) { return e.item.section === s; };
         var mine = shown.filter(inS);
-        if (mine.length) host.appendChild(group(s, base.filter(inS), mine, prefs.sort === "item" || prefs.sort === "both"));
+        if (mine.length) host.appendChild(group(s, base.filter(inS), mine, sort === "item" || sort === "both"));
       });
     }
     $("p-empty").hidden = shown.length > 0;
@@ -431,7 +485,7 @@
       return;
     }
     if (!have) {
-      var row = { name: name, position: ++tagPos };
+      var row = { name: name, position: tags.length + 1 };
       tags = tags.concat([name]);
       save(function () {
         return K.db.from("packing_tags").upsert(row, { onConflict: "user_id,name", ignoreDuplicates: true });
@@ -449,7 +503,7 @@
       return list.map(function (t) { return t === pre + old ? (name ? pre + name : "") : t; }).filter(Boolean);
     }
     tags = swap(tags, "");
-    items.forEach(function (i) { i.tags = swap(i.tags, ""); });
+    items.concat(secs).forEach(function (o) { o.tags = swap(o.tags, ""); });
     prefs.tags = swap(prefs.tags, "");
     prefs.folded = swap(prefs.folded, "tag:");
     if (tagging === old) tagging = name;
@@ -460,16 +514,57 @@
     changeView();
     toast(name ? "Renamed " + old + " to " + name : "Deleted the tag " + old);
   }
-  function tagUses(t) { return items.filter(function (i) { return i.tags.indexOf(t) >= 0; }).length; }
-  function drawTagList() {
-    var host = $("p-taglist");
+  function tagUses(t) { return items.filter(function (i) { return hasMark(i, t); }).length; }
+
+  // A list of names with up and down arrows, for tags and for sections.
+  function drawOrder(host, names, note, onTap, onMove) {
+    var focus = document.activeElement && document.activeElement.id;
     host.textContent = "";
-    tags.forEach(function (t) {
-      var b = el("button");
-      b.type = "button";
-      b.append(el("span", "", t), el("span", "muted", plural(tagUses(t), "item")));
-      b.addEventListener("click", function () { askTag(null, t); });
-      host.appendChild(b);
+    names.forEach(function (name, n) {
+      var line = el("div"), b = el("button", "name", name);
+      b.type = "button"; b.id = host.id + "-" + n;
+      b.appendChild(el("small", "", note(name)));
+      b.addEventListener("click", function () { onTap(name); });
+      line.appendChild(b);
+      [[-1, "up", "M6 15l6-6 6 6"], [1, "down", "M6 9l6 6 6-6"]].forEach(function (a) {
+        var to = n + a[0], m = iconBtn(a[2], "Move " + name + " " + a[1], function () {
+          var next = names.slice();
+          next.splice(to, 0, next.splice(n, 1)[0]);
+          onMove(next);
+          // Stay on the arrow that was pressed, now on its new line.
+          var btn = $(host.id + "-" + to + a[1]);
+          (btn.disabled ? $(host.id + "-" + to) : btn).focus();
+        });
+        m.id = host.id + "-" + n + a[1];
+        m.disabled = to < 0 || to >= names.length;
+        line.appendChild(m);
+      });
+      host.appendChild(line);
+    });
+    if (focus && host.contains($(focus))) $(focus).focus({ preventScroll: true });
+  }
+  function drawTagList() {
+    drawOrder($("p-taglist"), tags, function (t) {
+      return plural(tagUses(t), "item");
+    }, function (t) { askTag(null, t); }, function (next) {
+      tags = next;
+      var rows = next.map(function (t, n) { return { name: t, position: n + 1 }; });
+      save(function () { return K.db.from("packing_tags").upsert(rows, { onConflict: "user_id,name" }); });
+      render();
+    });
+  }
+  function drawSecList() {
+    drawOrder($("p-seclist"), sections(), function (s) { return plural(inSection(s).length, "item"); }, openSection, function (next) {
+      var rows = next.map(function (s, n) { return { name: s, position: n + 1 }; });
+      rows.forEach(function (r) {
+        var have = secs.find(function (s) { return s.name === r.name; });
+        if (have) have.position = r.position; else secs.push(Object.assign(sec(r.name), r));
+      });
+      secs.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+      save(function () { return K.db.from("packing_sections").upsert(rows, { onConflict: "user_id,name" }); });
+      // An A-Z order would hide the change, so go back to your own order.
+      prefs.sort = { section: "list", both: "item" }[prefs.sort] || prefs.sort;
+      changeView();
     });
   }
   function askDeleteTag() {
@@ -492,8 +587,8 @@
   function tagEntry(e, on) {
     e.copies.forEach(function (c) {
       var i = items.find(function (x) { return x.id === c.id; });
-      if (!i || (i.tags.indexOf(tagging) >= 0) === on) return;
-      var next = on ? i.tags.concat([tagging]) : i.tags.filter(function (t) { return t !== tagging; });
+      if (!i || hasMark(i, tagging) === on) return;
+      var next = withTag(i.tags, tagging, on);
       i.tags = next;
       save(function () { return K.db.from("packing_items").update({ tags: next }).eq("id", i.id); });
     });
@@ -531,7 +626,7 @@
       section = sections().find(function (s) { return s.toLowerCase() === section.toLowerCase(); }) || section;
     }
     var pos = items.reduce(function (m, i) { return Math.max(m, i.position); }, 0);
-    var rows = [], also = "";
+    var rows = [], also = "", set = pickedTags($("p-new-tags"));
     $("p-new").value.split("\n").forEach(function (line) {
       // Pasted notes may carry bullets and boxes: "* [x] Name".
       var m = line.trim().match(/^(?:[*\u2022-]\s+)?(?:\[([ xX-]?)\]\s*)?(.*)$/);
@@ -540,7 +635,7 @@
       var twin = items.concat(rows).find(function (i) { return key(i.name) === key(name); });
       if (twin) also = twin.section;
       rows.push({ id: crypto.randomUUID(), section: section, name: name, done: /x/i.test(m[1] || ""),
-        na: m[1] === "-", tags: pickedTags($("p-new-tags")), position: ++pos });
+        na: m[1] === "-", tags: set, position: ++pos });
     });
     if (!rows.length) { $("p-new").focus(); return; }
     insert(rows);
@@ -567,7 +662,14 @@
     $("p-edit-name").value = item.name;
     options($("p-edit-section"), sections().map(function (s) { return [s, s]; }), item.section);
     pickTags($("p-edit-tags"), item.tags);
+    fromSection();
     $("p-edit").showModal();
+  }
+  // Says what the item gets from its section, since those aren't on its buttons.
+  function fromSection() {
+    var got = sec($("p-edit-section").value).tags;
+    $("p-edit-from").hidden = !got.length;
+    $("p-edit-from").textContent = "Already tagged through its section: " + got.join(", ") + ".";
   }
   function onEdit(ev) {
     ev.preventDefault();
@@ -605,6 +707,7 @@
   function openSection(name) {
     editSec = name;
     $("p-secedit-name").value = name;
+    pickTags($("p-sec-tags"), sec(name).tags);
     $("p-secedit").showModal();
   }
   function inSection(s) { return items.filter(function (i) { return i.section === s; }); }
@@ -613,16 +716,23 @@
     var old = editSec, name = $("p-secedit-name").value.trim().replace(/\s+/g, " ");
     if (!name) { $("p-secedit-name").focus(); return; }
     $("p-secedit").close();
-    if (name === old) return;
+    var set = pickedTags($("p-sec-tags")), was = sec(old);
+    function setTags(s) {
+      if (JSON.stringify(was.tags) !== JSON.stringify(set)) { setSec(s, { tags: set }); render(); }
+    }
+    if (name === old) { setTags(old); return; }
     var twin = sections().find(function (s) { return s !== old && s.toLowerCase() === name.toLowerCase(); });
-    if (!twin) { renameSection(old, name); return; }
+    if (!twin) { renameSection(old, name); setTags(name); return; }
     confirmBox("Combine with " + twin + "?", "There's already a section called " + twin + ". This moves " +
-      plural(inSection(old).length, "item") + " from " + old + " into it.", "Combine", function () { renameSection(old, twin); });
+      plural(inSection(old).length, "item") + " from " + old + " into it, and " + twin + "'s tags apply to them.", "Combine", function () { renameSection(old, twin); });
   }
   function renameSection(old, name) {
     var adding = $("p-new-section").value === old;
     inSection(old).forEach(function (i) { i.section = name; });
-    save(function () { return K.db.from("packing_items").update({ section: name }).eq("section", old); });
+    var there = secs.some(function (s) { return s.name === name; });
+    if (there) secs = secs.filter(function (s) { return s.name !== old; });
+    else secs.forEach(function (s) { if (s.name === old) s.name = name; });
+    save(function () { return K.db.rpc("rename_packing_section", { old_name: old, new_name: name }); });
     if (prefs.section === old) prefs.section = name;
     var f = prefs.folded.indexOf(old);
     if (f >= 0) prefs.folded.splice(f, 1);
@@ -637,9 +747,14 @@
       ", for everyone using this list. You can undo it right after.", "Delete section", function () {
       var gone = inSection(old).map(function (i) { return Object.assign({}, i); });
       if (!gone.length) return;
+      var had = secs.find(function (s) { return s.name === old; });
       remove(gone);
+      if (had) {
+        secs = secs.filter(function (s) { return s !== had; });
+        save(function () { return K.db.from("packing_sections").delete().eq("name", old); });
+      }
       changeView();
-      toast("Deleted " + old, function () { insert(gone); });
+      toast("Deleted " + old, function () { insert(gone); if (had) setSec(old, had); });
     });
   }
 
@@ -717,6 +832,9 @@
     $("p-clear-yes").addEventListener("click", function () { $("p-clear").close(); onYes(); });
     $("p-unclear").addEventListener("click", undoClear);
     $("p-tagstart").addEventListener("click", startTagging);
+    $("p-secs").addEventListener("click", function () { drawSecList(); $("p-secedits").showModal(); });
+    $("p-secedits-done").addEventListener("click", function () { $("p-secedits").close(); });
+    $("p-edit-section").addEventListener("change", fromSection);
     $("p-tagpick").addEventListener("change", function () {
       if ($("p-tagpick").value !== NEW) { tagging = $("p-tagpick").value; render(); return; }
       $("p-tagpick").value = tagging; // stays on this one if they cancel

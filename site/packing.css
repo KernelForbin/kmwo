@@ -8,7 +8,8 @@ main.pack { max-width: 620px; }
 .pack-meter { height: 6px; border-radius: 999px; background: var(--surface-2); margin-top: 10px; overflow: hidden; }
 .pack-meter i { display: block; height: 100%; width: 0; background: var(--ride); border-radius: inherit; transition: width .3s ease; }
 .pack .seg { margin: 16px 0 10px; }
-.pack .seg button { padding: 11px 4px; font-variant-numeric: tabular-nums; }
+.pack .seg { grid-template-columns: repeat(4, auto); }
+.pack .seg button { padding: 11px 4px; font-size: .92rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Fields stay at 16px: iPhone zooms the page into anything smaller. */
 .pack label > span { display: block; font-size: .78rem; font-weight: 600; color: var(--muted); margin: 0 2px 5px; }
@@ -30,7 +31,7 @@ main.pack { max-width: 620px; }
 .pack-ghead .ct.full { color: var(--ride); }
 .pack-group .iconbtn { width: 44px; height: 44px; flex: none; border: 0; background: none; }
 .pack-group .iconbtn svg { width: 20px; height: 20px; }
-.pack-row .iconbtn svg { stroke-width: 3; }
+.pack-row .iconbtn svg, .pack-ghead .dots svg { stroke-width: 3; }
 
 .pack-group ul { list-style: none; margin: 0; padding: 0; }
 .pack-row { display: flex; align-items: center; padding-right: 6px; border-top: 1px solid var(--line); }
@@ -99,7 +100,14 @@ main.pack { max-width: 620px; }
 .pack-tagfield > span { display: block; margin: 0 2px 5px; }
 .pack-hint { margin: 4px; }
 #p-clear p { margin: 0 0 16px; }
-#p-clear .pack-dialog-foot { justify-content: flex-end; }
+.pack-taglinks { display: flex; gap: 18px; }
+#p-tagedits p { margin: 4px 0 12px; }
+#p-taglist { max-height: 50vh; overflow-y: auto; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 14px; }
+#p-taglist button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 600; }
+#p-taglist button + button { border-top: 1px solid var(--line); }
+#p-taglist span { overflow-wrap: anywhere; }
+#p-taglist .muted { font-weight: 500; font-size: .82rem; white-space: nowrap; }
+#p-tagedits .pack-dialog-foot, #p-clear .pack-dialog-foot, #p-newtag .pack-dialog-foot { justify-content: flex-end; }
 button.pack-clear { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
 :root:not([data-theme="light"]) button.pack-clear { color: #2a0606; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) button.pack-clear { color: #fff; } }

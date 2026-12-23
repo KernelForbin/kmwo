@@ -72,7 +72,9 @@
 
         <div id="p-tags" hidden>
           <div class="pack-taghead"><span id="p-tags-label">Tags</span>
-            <button type="button" class="link" id="p-tagstart">Tag items</button></div>
+            <span class="pack-taglinks"><button type="button" class="link" id="p-tagnew">New tag</button>
+              <button type="button" class="link" id="p-tagedit">Edit tags</button>
+              <button type="button" class="link" id="p-tagstart">Tag items</button></span></div>
           <div class="pack-chips scroll" id="p-tagfilter" role="group" aria-labelledby="p-tags-label"></div>
         </div>
 
@@ -125,12 +127,43 @@
     </form>
   </dialog>
 
+  <dialog id="p-secedit" class="pack-dialog" aria-labelledby="p-secedit-title">
+    <form id="p-secedit-form">
+      <h3 id="p-secedit-title">Edit section</h3>
+      <label><span>Section name</span><input type="text" id="p-secedit-name" maxlength="60" autocomplete="off" enterkeyhint="done" required></label>
+      <div class="pack-dialog-foot">
+        <button type="button" class="danger" id="p-secedit-delete">Delete</button>
+        <button type="button" id="p-secedit-cancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="p-tagedits" class="pack-dialog" aria-labelledby="p-tagedits-title">
+    <h3 id="p-tagedits-title">Edit tags</h3>
+    <p class="muted small">Tap a tag to rename or delete it.</p>
+    <div id="p-taglist"></div>
+    <div class="pack-dialog-foot"><button type="button" class="primary" id="p-tagedits-done">Done</button></div>
+  </dialog>
+
+  <dialog id="p-newtag" class="pack-dialog" aria-labelledby="p-newtag-title">
+    <form id="p-newtag-form">
+      <h3 id="p-newtag-title">New tag</h3>
+      <label><span>Tag name</span><input type="text" id="p-newtag-name" maxlength="40" autocomplete="off" enterkeyhint="done" required></label>
+      <div class="pack-dialog-foot">
+        <button type="button" class="danger" id="p-newtag-delete" hidden>Delete</button>
+        <button type="button" id="p-newtag-cancel">Cancel</button>
+        <button type="submit" class="primary" id="p-newtag-ok">Create</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="p-clear" class="pack-dialog" aria-labelledby="p-clear-title" aria-describedby="p-clear-text">
-    <h3 id="p-clear-title">Clear all checks?</h3>
+    <h3 id="p-clear-title"></h3>
     <p id="p-clear-text"></p>
     <div class="pack-dialog-foot">
       <button type="button" id="p-clear-no" autofocus>Cancel</button>
-      <button type="button" class="pack-clear" id="p-clear-yes">Clear all</button>
+      <button type="button" class="pack-clear" id="p-clear-yes"></button>
     </div>
   </dialog>
 

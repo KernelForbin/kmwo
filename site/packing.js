@@ -18,7 +18,7 @@
   var FIELDS = "id, section, name, done, na, tags, position";
   var NEXT = { todo: "done", done: "na", na: "todo" };
 
-  var items = [], tags = [], loaded = false;
+  var items = [], tags = [], tagPos = 0, loaded = false;
   var query = "";
   var prefs = { show: "all", sort: "list", place: "mixed", section: "", dupes: false, tags: [], folded: [] };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem("packing.prefs") || "{}")); } catch (e) { /* defaults */ }
@@ -35,15 +35,17 @@
     var at = edits;
     return Promise.all([
       K.db.from("packing_items").select(FIELDS).order("position"),
-      loaded ? null : K.db.from("packing_tags").select("name, position").order("position")
+      K.db.from("packing_tags").select("name, position").order("position").order("name")
     ]).then(function (both) {
-      var r = both[0];
+      var r = both[0], names;
       if (r.error) throw r.error;
-      if (both[1] && both[1].error) throw both[1].error;
-      if (both[1]) tags = both[1].data.map(function (t) { return t.name; });
+      if (both[1].error) throw both[1].error;
       if (pending || at !== edits) return; // something was tapped meanwhile
-      if (loaded && JSON.stringify(items) === JSON.stringify(r.data)) return;
+      names = both[1].data.map(function (t) { return t.name; });
+      if (loaded && JSON.stringify([items, tags]) === JSON.stringify([r.data, names])) return;
       items = r.data;
+      tags = names;
+      tagPos = both[1].data.reduce(function (m, t) { return Math.max(m, t.position); }, 0);
       loaded = true;
       render();
     }).then(null, function (e) { if (quiet !== true) K.showError("Couldn't load the list: " + (e.message || e)); });
@@ -189,19 +191,23 @@
       host.dataset.names = JSON.stringify(names);
       host.textContent = "";
       names.forEach(function (t) {
-        var b = el("button", "", t === NO_TAG ? "No tags" : t);
+        var b = el("button", t === NEW ? "new" : "", t === NO_TAG ? "No tags" : t === NEW ? "+ New tag" : t);
         b.type = "button"; b.dataset.tag = t;
         host.appendChild(b);
       });
     }
     Array.from(host.children).forEach(function (b) {
-      b.setAttribute("aria-pressed", pressed(b.dataset.tag) ? "true" : "false");
+      if (b.dataset.tag !== NEW) b.setAttribute("aria-pressed", pressed(b.dataset.tag) ? "true" : "false");
       b.onclick = function () { onTap(b.dataset.tag, b); };
     });
   }
   // For the add and edit forms: the buttons themselves hold the choice.
   function pickTags(host, chosen) {
-    chips(host, tags, function (t) { return chosen.indexOf(t) >= 0; }, function (t, b) {
+    chips(host, tags.concat([NEW]), function (t) { return chosen.indexOf(t) >= 0; }, function (t, b) {
+      if (t === NEW) {
+        askTag(function (name) { pickTags(host, pickedTags(host).concat([name])); });
+        return;
+      }
       b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
     });
   }
@@ -258,7 +264,15 @@
       if (i < 0) prefs.folded.push(k); else prefs.folded.splice(i, 1);
       savePrefs(); render();
     });
-    head.append(fold, iconBtn("M12 5v14M5 12h14", "Add to " + name, function () {
+    head.append(fold);
+    if (tag !== NO_TAG) {
+      var more = iconBtn("M5 12h.01M12 12h.01M19 12h.01", "Edit " + (tag ? "tag " : "section ") + name, function () {
+        if (tag) askTag(null, tag); else openSection(name);
+      });
+      more.classList.add("dots");
+      head.append(more);
+    }
+    head.append(iconBtn("M12 5v14M5 12h14", "Add to " + name, function () {
       if (tag) openAdd("", tag === NO_TAG ? [] : [tag]); else openAdd(name);
     }));
     g.appendChild(head);
@@ -288,8 +302,12 @@
     $("p-meter").style.width = (need ? sum.done / need * 100 : 0) + "%";
 
     prefs.tags = prefs.tags.filter(function (t) { return t === NO_TAG || tags.indexOf(t) >= 0; });
-    $("p-tags").hidden = !tags.length;
-    document.querySelectorAll(".pack-tagfield").forEach(function (f) { f.hidden = !tags.length; });
+    $("p-tags").hidden = false;
+    $("p-tagfilter").hidden = $("p-tagstart").hidden = $("p-tagedit").hidden = !tags.length;
+    if ($("p-tagedits").open) drawTagList();
+    document.querySelectorAll(".pack-tagfield").forEach(function (f) { f.hidden = false; });
+    if (tagging && tags.indexOf(tagging) < 0) tagging = "";
+    if (tagging) tagOptions(tagging);
     chips($("p-tagfilter"), tags.concat([NO_TAG]), function (t) { return prefs.tags.indexOf(t) >= 0; }, function (t) {
       var i = prefs.tags.indexOf(t);
       if (i < 0) prefs.tags.push(t); else prefs.tags.splice(i, 1);
@@ -380,9 +398,93 @@
     }
   }
 
+  function tagOptions(value) {
+    options($("p-tagpick"), tags.map(function (t) { return [t, t]; }).concat([[NEW, "New tag\u2026"]]), value);
+  }
+
+  // Asks for a name, creates the tag, then calls then(name). A name that's
+  // already a tag, in any case, is that tag. With old, renames that tag.
+  var afterTag = null, oldTag = "";
+  function askTag(then, old) {
+    afterTag = then;
+    oldTag = old || "";
+    $("p-newtag-title").textContent = old ? "Edit tag" : "New tag";
+    $("p-newtag-ok").textContent = old ? "Save" : "Create";
+    $("p-newtag-delete").hidden = !old;
+    $("p-newtag-name").value = oldTag;
+    $("p-newtag-name").setCustomValidity("");
+    $("p-newtag").showModal();
+  }
+  function onNewTag(ev) {
+    ev.preventDefault();
+    var name = $("p-newtag-name").value.trim().replace(/\s+/g, " ");
+    if (!name) { $("p-newtag-name").focus(); return; }
+    var have = tags.find(function (t) { return t.toLowerCase() === name.toLowerCase(); });
+    if (oldTag) {
+      if (have && have !== oldTag) { // two tags can't share a name
+        $("p-newtag-name").setCustomValidity(have + " is already a tag.");
+        $("p-newtag-name").reportValidity();
+        return;
+      }
+      $("p-newtag").close();
+      if (name !== oldTag) changeTag(oldTag, name);
+      return;
+    }
+    if (!have) {
+      var row = { name: name, position: ++tagPos };
+      tags = tags.concat([name]);
+      save(function () {
+        return K.db.from("packing_tags").upsert(row, { onConflict: "user_id,name", ignoreDuplicates: true });
+      });
+    }
+    $("p-newtag").close();
+    afterTag(have || name);
+    render();
+    toast(have ? have + " is already a tag" : "Created the tag " + name);
+  }
+
+  // Renames a tag everywhere on this page and in the database; to "" deletes it.
+  function changeTag(old, name) {
+    function swap(list, pre) {
+      return list.map(function (t) { return t === pre + old ? (name ? pre + name : "") : t; }).filter(Boolean);
+    }
+    tags = swap(tags, "");
+    items.forEach(function (i) { i.tags = swap(i.tags, ""); });
+    prefs.tags = swap(prefs.tags, "");
+    prefs.folded = swap(prefs.folded, "tag:");
+    if (tagging === old) tagging = name;
+    save(function () {
+      return name ? K.db.rpc("rename_packing_tag", { old_name: old, new_name: name })
+        : K.db.rpc("delete_packing_tag", { old_name: old });
+    });
+    changeView();
+    toast(name ? "Renamed " + old + " to " + name : "Deleted the tag " + old);
+  }
+  function tagUses(t) { return items.filter(function (i) { return i.tags.indexOf(t) >= 0; }).length; }
+  function drawTagList() {
+    var host = $("p-taglist");
+    host.textContent = "";
+    tags.forEach(function (t) {
+      var b = el("button");
+      b.type = "button";
+      b.append(el("span", "", t), el("span", "muted", plural(tagUses(t), "item")));
+      b.addEventListener("click", function () { askTag(null, t); });
+      host.appendChild(b);
+    });
+  }
+  function askDeleteTag() {
+    var t = oldTag, n = tagUses(t);
+    $("p-newtag").close();
+    confirmBox("Delete the tag " + t + "?", (n ? "It comes off " + plural(n, "item") + ". The items stay on the list. " : "No items use it. ") +
+      "This can't be undone.", "Delete tag", function () {
+      changeTag(t, "");
+      if (!tags.length) $("p-tagedits").close();
+    });
+  }
+
   function startTagging() {
     var pick = prefs.tags.length === 1 && prefs.tags[0] !== NO_TAG ? prefs.tags[0] : $("p-tagpick").value;
-    options($("p-tagpick"), tags.map(function (t) { return [t, t]; }), pick);
+    tagOptions(pick === NEW ? "" : pick);
     tagging = $("p-tagpick").value;
     prefs.tags = []; // or untagged items couldn't be reached
     changeView();
@@ -488,8 +590,60 @@
     toast("Deleted " + gone.name, function () { insert([gone]); });
   }
 
-  /* Clear all always asks first. This is our own dialog because browsers can
-     offer to silence confirm(). What was cleared is kept on this device for
+  // Our own dialog, because browsers can offer to silence confirm().
+  var onYes = null;
+  function confirmBox(title, text, yes, run) {
+    $("p-clear-title").textContent = title;
+    $("p-clear-text").textContent = text;
+    $("p-clear-yes").textContent = yes;
+    onYes = run;
+    $("p-clear").showModal();
+  }
+
+  /* A section is just a name on its items, so renaming one updates them all. */
+  var editSec = "";
+  function openSection(name) {
+    editSec = name;
+    $("p-secedit-name").value = name;
+    $("p-secedit").showModal();
+  }
+  function inSection(s) { return items.filter(function (i) { return i.section === s; }); }
+  function onSection(ev) {
+    ev.preventDefault();
+    var old = editSec, name = $("p-secedit-name").value.trim().replace(/\s+/g, " ");
+    if (!name) { $("p-secedit-name").focus(); return; }
+    $("p-secedit").close();
+    if (name === old) return;
+    var twin = sections().find(function (s) { return s !== old && s.toLowerCase() === name.toLowerCase(); });
+    if (!twin) { renameSection(old, name); return; }
+    confirmBox("Combine with " + twin + "?", "There's already a section called " + twin + ". This moves " +
+      plural(inSection(old).length, "item") + " from " + old + " into it.", "Combine", function () { renameSection(old, twin); });
+  }
+  function renameSection(old, name) {
+    var adding = $("p-new-section").value === old;
+    inSection(old).forEach(function (i) { i.section = name; });
+    save(function () { return K.db.from("packing_items").update({ section: name }).eq("section", old); });
+    if (prefs.section === old) prefs.section = name;
+    var f = prefs.folded.indexOf(old);
+    if (f >= 0) prefs.folded.splice(f, 1);
+    changeView();
+    if (adding) $("p-new-section").value = name;
+    toast("Renamed " + old + " to " + name);
+  }
+  function askDeleteSection() {
+    var old = editSec;
+    $("p-secedit").close();
+    confirmBox("Delete " + old + "?", "This deletes the section and its " + plural(inSection(old).length, "item") +
+      ", for everyone using this list. You can undo it right after.", "Delete section", function () {
+      var gone = inSection(old).map(function (i) { return Object.assign({}, i); });
+      if (!gone.length) return;
+      remove(gone);
+      changeView();
+      toast("Deleted " + old, function () { insert(gone); });
+    });
+  }
+
+  /* Clear all always asks first. What was cleared is kept on this device for
      a day, so it can be undone after the message is gone. */
   var CLEARED = "packing.cleared", clearedHere = null;
   function lastClear() {
@@ -505,12 +659,11 @@
     var parts = [];
     if (done) parts.push(plural(done, "packed item"));
     if (na) parts.push(plural(na, "N/A item"));
-    $("p-clear-text").textContent = "This unchecks " + parts.join(" and ") +
-      " in every section, for everyone using this list. You can undo it on this device for 24 hours.";
-    $("p-clear").showModal();
+    confirmBox("Clear all checks?", "This unchecks " + parts.join(" and ") +
+      " in every section, for everyone using this list. You can undo it on this device for 24 hours.",
+      "Clear all", clearAll);
   }
   function clearAll() {
-    $("p-clear").close();
     var was = items.filter(function (i) { return i.done || i.na; });
     if (!was.length) return;
     clearedHere = { at: Date.now(), states: snapshot(was) };
@@ -561,10 +714,24 @@
     $("p-showall").addEventListener("click", showAll);
     $("p-reset").addEventListener("click", askClear);
     $("p-clear-no").addEventListener("click", function () { $("p-clear").close(); });
-    $("p-clear-yes").addEventListener("click", clearAll);
+    $("p-clear-yes").addEventListener("click", function () { $("p-clear").close(); onYes(); });
     $("p-unclear").addEventListener("click", undoClear);
     $("p-tagstart").addEventListener("click", startTagging);
-    $("p-tagpick").addEventListener("change", function () { tagging = $("p-tagpick").value; render(); });
+    $("p-tagpick").addEventListener("change", function () {
+      if ($("p-tagpick").value !== NEW) { tagging = $("p-tagpick").value; render(); return; }
+      $("p-tagpick").value = tagging; // stays on this one if they cancel
+      askTag(function (name) { tagging = name; });
+    });
+    $("p-tagnew").addEventListener("click", function () { askTag(function () {}); });
+    $("p-secedit-form").addEventListener("submit", onSection);
+    $("p-secedit-cancel").addEventListener("click", function () { $("p-secedit").close(); });
+    $("p-secedit-delete").addEventListener("click", askDeleteSection);
+    $("p-tagedit").addEventListener("click", function () { drawTagList(); $("p-tagedits").showModal(); });
+    $("p-tagedits-done").addEventListener("click", function () { $("p-tagedits").close(); });
+    $("p-newtag-name").addEventListener("input", function () { $("p-newtag-name").setCustomValidity(""); });
+    $("p-newtag-delete").addEventListener("click", askDeleteTag);
+    $("p-newtag-form").addEventListener("submit", onNewTag);
+    $("p-newtag-cancel").addEventListener("click", function () { $("p-newtag").close(); });
     $("p-tagdone").addEventListener("click", function () { tagging = ""; render(); });
     $("p-copy").addEventListener("click", onCopy);
 

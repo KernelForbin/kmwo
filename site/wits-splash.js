@@ -1,8 +1,9 @@
 /* Wits & Wagers: opening screen for /wits.
 
    A line drawing that draws itself while the title is written out in script,
-   holds for a moment, then fades into the game. Runs once each time the page
-   is opened (not on a refresh). A tap skips it. Add ?splash to the address to
+   then waits: the game opens when Play Now, on the back of the tablet, is
+   tapped. A tap anywhere else just finishes the drawing at once. Once played,
+   it stays away on a refresh and returns the next time the page is opened. Add ?splash to the address to
    see it again. Loaded first in <body> so it covers the page from the first
    paint. The look is in wits.css, "opening screen".
 
@@ -11,12 +12,13 @@
 (function () {
   "use strict";
 
-  var KEY = "wits.opened", HOLD_MS = 1800, FADE_MS = 500;
+  var KEY = "wits.opened", FADE_MS = 500;
   var seen = false;
-  try { seen = sessionStorage.getItem(KEY) === "1"; sessionStorage.setItem(KEY, "1"); } catch (e) { /* no storage: show it */ }
+  try { seen = sessionStorage.getItem(KEY) === "1"; } catch (e) { /* no storage: show it */ }
   if (seen && !/[?&]splash\b/.test(location.search)) return;
 
   var LIGHTS = [[335, 143], [396, 145], [463, 151]];
+  var PLAY = ["M534.4 394.6C534.4 394.6 535.6 391.5 534.4 394.6 533.2 397.7 529.7 407.2 527.2 413 524.7 418.8 520.5 426.6 519.2 429.3 517.9 432 517.9 432 519.2 429.3 520.5 426.6 524.8 418.3 527.2 413 529.6 407.7 531.2 400.8 533.6 397.4 536 394 539.2 392.7 541.7 392.6 544.2 392.5 548.1 394.3 548.7 396.7 549.3 399.1 547.4 404.2 545.2 406.9 543 409.6 538 412.1 535.3 413 532.5 413.9 529.8 412.4 528.7 412.3", "M536.9 429.3C539 426 546.2 415.4 549.2 409.6 552.2 403.8 554.6 397.4 555.1 394.6 555.6 391.8 553.7 390.8 552.3 392.6 550.9 394.4 548.4 400.2 546.6 405.5 544.8 410.8 542.2 420.5 541.6 424.6 541 428.7 542 429.6 543.2 430 544.4 430.4 546.9 428.9 548.7 427.3 550.5 425.7 552 422.8 554 420.5 556 418.2 558.8 414.6 560.6 413.7 562.4 412.8 563.9 415.1 564.6 415.4 565.3 415.7 565.3 415.8 564.6 415.4 563.9 415 562.2 412.3 560.4 413.3 558.6 414.3 554.9 418.9 553.7 421.5 552.5 424.1 552.6 427.2 553.1 428.6 553.6 430 555 430.6 556.5 429.7 558 428.8 560.5 425.9 562.1 423.2 563.7 420.5 565.4 415.3 566.1 413.7 566.8 412.1 566.7 411.8 566.1 413.7 565.5 415.6 563.1 422.5 562.8 425.2 562.5 427.9 563.1 429.6 564.2 430 565.3 430.4 567.2 430.1 569.4 427.3 571.6 424.5 576.1 415.4 577.5 413 578.9 410.6 578 411.1 577.5 413 577 414.9 574.5 421.8 574.3 424.6 574.1 427.4 575 429.6 576.2 429.7 577.4 429.8 579.7 428 581.5 425.2 583.3 422.4 586.1 415 587 413 587.9 411 587.8 410.2 587 413 586.2 415.8 584 424.8 582.3 430 580.6 435.2 578.5 441.4 576.6 444.3 574.7 447.2 572 447.9 570.8 447.7 569.6 447.5 568.2 445.2 569.5 442.9 570.8 440.6 575 436.7 578.4 434.1 581.8 431.5 587.9 428.4 589.8 427.3", "M600.6 430C600.6 430 599.5 432.8 600.6 430 601.7 427.2 605.2 418.9 607.4 413 609.6 407.1 612.8 397.7 613.9 394.6 615 391.5 613.4 391.7 613.9 394.6 614.4 397.6 615.9 406.4 617.1 412.3 618.3 418.2 620.4 427.1 621 430 621.6 432.9 620.1 432.9 621 430 621.9 427.1 624.6 417.9 626.6 412.3 628.6 406.8 631 400 633.1 396.7 635.2 393.4 638 393.3 639 392.6", "M626.6 429.3C627.6 427.8 630.4 423.2 632.5 420.5 634.6 417.8 639.3 413.2 639.3 413.3 639.3 413.4 633.7 418.2 632.4 420.8 631.1 423.4 630.8 427.1 631.3 428.6 631.8 430.1 633.9 430.9 635.6 430 637.3 429.1 640.5 425.6 641.6 423.2 642.7 420.8 642.7 417 642.4 415.4 642.1 413.8 639.8 413.2 639.6 413.3 639.4 413.4 640.1 415.8 641.2 416.1 642.3 416.5 644.7 415.9 646.2 415.4 647.7 414.9 649.6 413.4 650.3 413 651 412.6 650.8 411 650.3 413 649.8 415 647.4 422.4 647.2 425.2 647 428 647.8 429.9 648.9 430 650 430.1 652.3 428.7 654.1 425.9 655.9 423.1 658.8 415.1 659.8 413 660.8 410.9 660.3 411 659.8 413 659.3 415 656.9 422.4 656.7 425.2 656.5 428 657.2 430 658.4 430 659.6 430 662.2 427.9 663.8 425.2 665.4 422.5 667.2 415.2 668.1 413.7 669 412.2 668.3 415.9 669.1 416.1 669.9 416.3 672.2 415.2 672.8 415"];   // "Play Now" in the same script
   var STROKES = [
     ["a",0,1782,"M362 37C358.3 36.3 348.7 32.5 340 33 331.3 33.5 320 35.2 310 40 300 44.8 288.7 52.8 280 62 271.3 71.2 263.2 82 258 95 252.8 108 252 125 249 140 246 155 242.8 168.3 240 185 237.2 201.7 235 222.5 232 240 229 257.5 227.3 273.7 222 290 216.7 306.3 209.8 324.5 200 338 190.2 351.5 169.2 365.5 163 371"],
     ["a",0,1782,"M362 37C365.8 38.2 377.3 39.8 385 44 392.7 48.2 400.8 55.3 408 62 415.2 68.7 422.2 76 428 84 433.8 92 439.3 100.7 443 110 446.7 119.3 448.2 130 450 140 451.8 150 452 160.8 454 170 456 179.2 459 185.8 462 195 465 204.2 469.3 215.8 472 225 474.7 234.2 478.7 241.7 478 250 477.3 258.3 470.7 267.5 468 275 465.3 282.5 461.7 287.8 462 295 462.3 302.2 466 309.7 470 318 474 326.3 484.3 337 486 345 487.7 353 482.7 357.7 480 366 477.3 374.3 472.5 383.5 470 395 467.5 406.5 467 422.8 465 435 463 447.2 459.2 462.5 458 468"],
@@ -297,29 +299,49 @@
 
   var el = document.createElement("div");
   el.id = "w-open";
-  el.setAttribute("role", "img");
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
   el.setAttribute("aria-label", "Wits & Wagers, with your host Dan Foley");
   /* The drawing fades out towards the bottom through its stroke colour, which is lighter work for a phone than a mask. */
   function fade(id) {
     return '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="0" y1="540" x2="0" y2="642"><stop offset="0"/><stop offset="1" stop-opacity="0"/></linearGradient>';
   }
-  el.innerHTML = '<svg viewBox="92 -122 680 1010" aria-hidden="true"><defs>' + fade("w-ink") + fade("w-light") + "</defs>" + art + script + "</svg>";
+  el.innerHTML = '<svg viewBox="92 -122 680 1010"><defs>' + fade("w-ink") + fade("w-light") + '</defs><g aria-hidden="true">' + art + script + "</g>" +
+    // The whole back of the tablet is the tap target; the button is what shows.
+    '<g id="w-play" role="button" aria-label="Play Now"><path class="hit" d="M516 318L738 321L676 508L452 512Z"/>' +
+    '<g class="key" transform="translate(596 417) rotate(.8) skewX(-18)"><rect class="ring" x="-92" y="-36" width="184" height="72" rx="22"/><rect class="face" x="-92" y="-36" width="184" height="72" rx="22"/></g>' +
+    PLAY.map(function (d) { return '<path class="p" d="' + d + '"/><path class="p nib" d="' + d + '"/>'; }).join("") + "</g></svg>";
   document.body.insertBefore(el, document.body.firstChild);
   document.documentElement.classList.add("w-opening");
 
-  var gone = false;
+  var play = document.getElementById("w-play"), ready = false, gone = false;
+  function finish() {            // drawing complete: show the button and wait
+    if (ready) return;
+    ready = true;
+    el.classList.add("ready");
+    play.setAttribute("tabindex", "0");
+    play.focus({ preventScroll: true });
+  }
   function leave() {
     if (gone) return;
     gone = true;
+    try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* fine */ }
     el.classList.add("out");
     document.documentElement.classList.remove("w-opening");
     setTimeout(function () { el.remove(); }, FADE_MS);
   }
-  el.addEventListener("click", leave);
-  document.addEventListener("keydown", function (e) { if (!gone && /^(Escape|Enter| )$/.test(e.key)) { e.preventDefault(); leave(); } });
-  /* The hold starts when the last stroke lands, however slow the phone is.
-     The long timer is only a safety net, so the page can never stay covered. */
-  var left = el.querySelectorAll("path, .dot").length;
-  el.addEventListener("animationend", function () { if (!--left) setTimeout(leave, HOLD_MS); });
-  setTimeout(leave, still ? 600 + HOLD_MS : end + HOLD_MS + 5000);
+  el.addEventListener("click", function (e) {
+    if (!ready) finish();
+    else if (play.contains(e.target)) leave();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (gone) return;
+    if (e.key === "Tab") e.preventDefault();       // the page behind is covered; Play Now is the only control
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!e.repeat) { if (ready) leave(); else finish(); } }
+  });
+  /* Ready when the last stroke lands, however slow the phone is. The timer is
+     only a safety net, so the button always turns up. */
+  var left = el.querySelectorAll("path[style], .dot").length;
+  el.addEventListener("animationend", function () { if (!--left) finish(); });
+  setTimeout(finish, still ? 0 : end + 5000);
 })();

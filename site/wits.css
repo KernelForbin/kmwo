@@ -97,7 +97,7 @@ main.wits { max-width: 600px; }
 
 /* opening screen (wits-splash.js) */
 #w-open {
-  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; cursor: pointer; transition: opacity .5s ease;
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; transition: opacity .5s ease;
   padding: calc(12px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom));
   background: radial-gradient(90% 55% at 50% 46%, color-mix(in srgb, var(--accent) 20%, var(--bg)) 0%, var(--bg) 75%), var(--bg);
 }
@@ -125,9 +125,25 @@ html.w-opening, html.w-opening body { overflow: hidden; }
 #w-open .u.nib { transform: translate(.9px, -.8px); }
 #w-open .dot { fill: var(--accent); opacity: 0; animation: w-glow .6s ease-out forwards; }
 #w-open .halo { opacity: .28; }
+#w-open.ready path { animation: none; stroke-dashoffset: 0; opacity: var(--o, 1); }
+#w-open.ready .dot { animation: none; opacity: 1; }
+/* Play Now, on the back of the tablet */
+#w-play { opacity: 0; pointer-events: none; outline: none; transition: opacity .45s ease; }
+.ready #w-play { opacity: 1; pointer-events: auto; }
+#w-play { cursor: pointer; }
+#w-play .hit { fill: transparent; stroke: none; pointer-events: all; }
+#w-play .face { fill: var(--accent); }
+#w-play .ring { fill: none; stroke: var(--accent); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.ready #w-play .ring { animation: w-ring 1.9s ease-out .5s infinite; }
+#w-play:focus-visible .face { stroke: var(--fg); stroke-width: 3; }
+#w-play:active .face { filter: brightness(.85); }
+#w-open .p { stroke: #fff; stroke-width: 2.6; }
+#w-open .p.nib { transform: translate(1px, -.9px); }
+@keyframes w-ring { 0% { opacity: .8; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.18, 1.4); } }
 @keyframes w-draw { 0% { opacity: 0; } 2% { opacity: var(--o, 1); } 100% { stroke-dashoffset: 0; opacity: var(--o, 1); } }
 @keyframes w-glow { 0% { opacity: 0; } 45% { opacity: 1; } 65% { opacity: .55; } 100% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   #w-open path { animation: none; stroke-dashoffset: 0; opacity: var(--o, 1); }
   #w-open .dot { animation: none; opacity: 1; }
+  .ready #w-play .ring { animation: none; }
 }
